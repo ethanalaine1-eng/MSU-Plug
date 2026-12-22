@@ -27,41 +27,110 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Dismiss flash alerts
-    document.querySelectorAll('[data-dismiss-alert]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-            btn.parentElement?.remove();
-        });
+    // Delegated UI handlers (survive silent background content updates)
+    document.addEventListener('click', async (e) => {
+        const target = e.target instanceof Element ? e.target : null;
+        if (!target) return;
+
+        // Dismiss flash alerts
+        const dismissBtn = target.closest('[data-dismiss-alert]');
+        if (dismissBtn) {
+            dismissBtn.parentElement?.remove();
+            return;
+        }
+
+        // Set hidden input value before form submit
+        const setFieldBtn = target.closest('[data-set-field]');
+        if (setFieldBtn instanceof HTMLButtonElement) {
+            const fieldName = setFieldBtn.getAttribute('data-set-field');
+            const val = setFieldBtn.getAttribute('data-set-value') ?? '';
+            const input = fieldName && setFieldBtn.form ? setFieldBtn.form.querySelector(`[name="${fieldName}"]`) : null;
+            if (input) {
+                input.value = val;
+            }
+        }
+
+        // Multi-photo product gallery thumbnail click
+        const galleryBtn = target.closest('[data-gallery-src]');
+        if (galleryBtn) {
+            const galleryMain = document.getElementById('galleryMainImage');
+            const galleryCounter = document.getElementById('galleryCounter');
+            const galleryBtns = document.querySelectorAll('[data-gallery-src]');
+            const src = galleryBtn.getAttribute('data-gallery-src');
+            const labelIdx = galleryBtn.getAttribute('data-gallery-index') || '1';
+            const total = galleryBtn.getAttribute('data-gallery-total') || String(galleryBtns.length);
+            if (galleryMain && src) galleryMain.src = src;
+            if (galleryCounter) galleryCounter.textContent = `${labelIdx} / ${total}`;
+            galleryBtns.forEach((b) => b.classList.remove('active'));
+            galleryBtn.classList.add('active');
+            return;
+        }
+
+        // Copy listing link button
+        const copyBtn = target.closest('[data-copy-link]');
+        if (copyBtn) {
+            const url = copyBtn.getAttribute('data-copy-link') || window.location.href;
+            const orig = copyBtn.textContent;
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(url);
+                } else {
+                    const tmp = document.createElement('input');
+                    tmp.value = url;
+                    document.body.appendChild(tmp);
+                    tmp.select();
+                    document.execCommand('copy');
+                    tmp.remove();
+                }
+                copyBtn.textContent = 'Copied!';
+            } catch (_) {
+                copyBtn.textContent = 'Copy failed';
+            }
+            window.setTimeout(() => {
+                copyBtn.textContent = orig;
+            }, 2000);
+            return;
+        }
+
+        // Modal open/close & backdrop click
+        const openModalBtn = target.closest('[data-open-modal]');
+        if (openModalBtn) {
+            const id = openModalBtn.getAttribute('data-open-modal');
+            const modal = id ? document.getElementById(id) : null;
+            if (modal) modal.classList.add('open');
+            return;
+        }
+
+        const closeModalBtn = target.closest('[data-close-modal]');
+        if (closeModalBtn) {
+            closeModalBtn.closest('.modal-backdrop')?.classList.remove('open');
+            return;
+        }
+
+        if (target.classList.contains('modal-backdrop')) {
+            target.classList.remove('open');
+        }
     });
 
     // Auto-submit select controls
-    document.querySelectorAll('[data-auto-submit]').forEach((el) => {
-        el.addEventListener('change', () => {
-            el.form?.submit();
-        });
+    document.addEventListener('change', (e) => {
+        const el = e.target instanceof Element ? e.target.closest('[data-auto-submit]') : null;
+        if (el && el.form) {
+            el.form.submit();
+        }
     });
 
     // Safe confirmation prompts on forms
-    document.querySelectorAll('form[data-confirm], form[data-confirm-prefix]').forEach((form) => {
-        form.addEventListener('submit', (e) => {
+    document.addEventListener('submit', (e) => {
+        const form = e.target;
+        if (!(form instanceof HTMLFormElement)) return;
+        if (form.hasAttribute('data-confirm') || form.hasAttribute('data-confirm-prefix')) {
             const msg = form.getAttribute('data-confirm')
                 || ((form.getAttribute('data-confirm-prefix') || '') + (form.getAttribute('data-confirm-target') || '') + '?');
             if (!window.confirm(msg)) {
                 e.preventDefault();
             }
-        });
-    });
-
-    // Set hidden input value before form submit
-    document.querySelectorAll('[data-set-field]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-            const fieldName = btn.getAttribute('data-set-field');
-            const val = btn.getAttribute('data-set-value') ?? '';
-            const input = fieldName && btn.form ? btn.form.querySelector(`[name="${fieldName}"]`) : null;
-            if (input) {
-                input.value = val;
-            }
-        });
+        }
     });
 
     // Image upload live preview on listing form (single or up to 4 photos)
@@ -118,64 +187,29 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Multi-photo product gallery thumbnail switcher (+ Left/Right arrow navigation)
-    const galleryMain = document.getElementById('galleryMainImage');
-    const galleryCounter = document.getElementById('galleryCounter');
-    const galleryBtns = Array.from(document.querySelectorAll('[data-gallery-src]'));
-    if (galleryMain && galleryBtns.length > 0) {
+    // Keyboard navigation (Left/Right) for multi-photo gallery
+    document.addEventListener('keydown', (e) => {
+        const galleryMain = document.getElementById('galleryMainImage');
+        const galleryCounter = document.getElementById('galleryCounter');
+        const galleryBtns = Array.from(document.querySelectorAll('[data-gallery-src]'));
+        if (!galleryMain || galleryBtns.length < 2) return;
+        const tag = document.activeElement?.tagName;
+        if (tag && ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return;
         let activeIdx = galleryBtns.findIndex((b) => b.classList.contains('active'));
         if (activeIdx < 0) activeIdx = 0;
-        const selectGalleryBtn = (idx) => {
-            const target = galleryBtns[idx];
-            if (!target) return;
-            activeIdx = idx;
+        let nextIdx = -1;
+        if (e.key === 'ArrowRight') nextIdx = (activeIdx + 1) % galleryBtns.length;
+        if (e.key === 'ArrowLeft') nextIdx = (activeIdx - 1 + galleryBtns.length) % galleryBtns.length;
+        if (nextIdx >= 0) {
+            const target = galleryBtns[nextIdx];
             const src = target.getAttribute('data-gallery-src');
-            const labelIdx = target.getAttribute('data-gallery-index') || String(idx + 1);
+            const labelIdx = target.getAttribute('data-gallery-index') || String(nextIdx + 1);
             const total = target.getAttribute('data-gallery-total') || String(galleryBtns.length);
             if (src) galleryMain.src = src;
             if (galleryCounter) galleryCounter.textContent = `${labelIdx} / ${total}`;
             galleryBtns.forEach((b) => b.classList.remove('active'));
             target.classList.add('active');
-        };
-        galleryBtns.forEach((btn, idx) => {
-            btn.addEventListener('click', () => selectGalleryBtn(idx));
-        });
-        document.addEventListener('keydown', (e) => {
-            if (galleryBtns.length < 2) return;
-            const tag = document.activeElement?.tagName;
-            if (tag && ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return;
-            if (e.key === 'ArrowRight') {
-                selectGalleryBtn((activeIdx + 1) % galleryBtns.length);
-            } else if (e.key === 'ArrowLeft') {
-                selectGalleryBtn((activeIdx - 1 + galleryBtns.length) % galleryBtns.length);
-            }
-        });
-    }
-
-    // Copy listing link button
-    document.querySelectorAll('[data-copy-link]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-            const url = btn.getAttribute('data-copy-link') || window.location.href;
-            const orig = btn.textContent;
-            try {
-                if (navigator.clipboard && navigator.clipboard.writeText) {
-                    await navigator.clipboard.writeText(url);
-                } else {
-                    const tmp = document.createElement('input');
-                    tmp.value = url;
-                    document.body.appendChild(tmp);
-                    tmp.select();
-                    document.execCommand('copy');
-                    tmp.remove();
-                }
-                btn.textContent = 'Copied!';
-            } catch (_) {
-                btn.textContent = 'Copy failed';
-            }
-            window.setTimeout(() => {
-                btn.textContent = orig;
-            }, 2000);
-        });
+        }
     });
 
     // Floating MSU Plug Help & Support Assistant widget
@@ -345,30 +379,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Modal handlers
-    document.querySelectorAll('[data-open-modal]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-            const id = btn.getAttribute('data-open-modal');
-            const modal = id ? document.getElementById(id) : null;
-            if (modal) modal.classList.add('open');
-        });
-    });
-
-    document.querySelectorAll('[data-close-modal]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-            const modal = btn.closest('.modal-backdrop');
-            if (modal) modal.classList.remove('open');
-        });
-    });
-
-    document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
-        backdrop.addEventListener('click', (e) => {
-            if (e.target === backdrop) {
-                backdrop.classList.remove('open');
-            }
-        });
-    });
-
     // Auto-scroll message chat box to newest message
     const chatBox = document.getElementById('chatBox');
     if (chatBox) {
@@ -420,8 +430,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 3000);
     }
 
-    // Smart auto-refresh every 10 seconds on browse/dashboard/orders/admin/product pages
-    // Pauses automatically while typing, focusing an input, viewing a modal, or when tab is hidden
+    // Silent background refresh every 12 seconds (no full-page reload or screen shake)
+    // Fetches updated content silently and only updates <main> if actual listing/order/message content changed.
     const pageName = (window.location.pathname.split('/').pop() || 'index.php').toLowerCase();
     const autoRefreshPages = new Set([
         '',
@@ -435,35 +445,112 @@ document.addEventListener('DOMContentLoaded', () => {
         'messages.php',
     ]);
 
-    if (autoRefreshPages.has(pageName) && !mpesaPollEl) {
-        const savedScrollKey = 'msm_scroll_' + window.location.pathname + window.location.search;
-        const prevScroll = sessionStorage.getItem(savedScrollKey);
-        if (prevScroll !== null) {
-            sessionStorage.removeItem(savedScrollKey);
-            const y = parseInt(prevScroll, 10);
-            if (!Number.isNaN(y)) {
-                window.scrollTo(0, y);
-            }
-        }
+    const normalizeMainSignature = (mainEl) => {
+        const clone = mainEl.cloneNode(true);
+        clone.querySelectorAll('.flash-stack, input[name="csrf_token"]').forEach((el) => el.remove());
+        clone.querySelectorAll('.modal-backdrop.open').forEach((el) => el.classList.remove('open'));
+        return clone.innerHTML.replace(/\s+/g, ' ').trim();
+    };
 
+    if (autoRefreshPages.has(pageName) && !mpesaPollEl) {
         let isDirty = false;
-        document.querySelectorAll('input, textarea, select').forEach((field) => {
-            field.addEventListener('input', () => { isDirty = true; });
+        let refreshBusy = false;
+        document.addEventListener('input', (e) => {
+            if (e.target instanceof Element && e.target.closest('main.site-main')) {
+                isDirty = true;
+            }
         });
 
-        window.setInterval(() => {
-            if (document.hidden || isDirty) return;
+        window.setInterval(async () => {
+            if (refreshBusy || document.hidden || isDirty) return;
             const active = document.activeElement;
             if (active && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName)) return;
             if (document.querySelector('.modal-backdrop.open')) return;
             if (document.getElementById('assistantPanel')?.classList.contains('open')) return;
             if (document.getElementById('notifDropdown')?.classList.contains('open')) return;
-            // Do not auto-reload if a flash alert is currently displayed
             if (document.querySelector('.flash-stack .alert')) return;
 
-            sessionStorage.setItem(savedScrollKey, String(window.scrollY));
-            window.location.reload();
-        }, 10000);
+            const curMain = document.querySelector('main.site-main');
+            if (!curMain) return;
+
+            refreshBusy = true;
+            try {
+                const resp = await fetch(window.location.href, {
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                });
+                if (!resp.ok) return;
+                const finalPath = new URL(resp.url, window.location.origin).pathname.toLowerCase();
+                if (finalPath.endsWith('/login.php') && pageName !== 'login.php') return;
+
+                const html = await resp.text();
+                const doc = new DOMParser().parseFromString(html, 'text/html');
+                const nextMain = doc.querySelector('main.site-main');
+                if (!nextMain) return;
+
+                if (normalizeMainSignature(curMain) === normalizeMainSignature(nextMain)) {
+                    return;
+                }
+
+                const syncElement = (curEl, nextEl) => {
+                    const curKids = Array.from(curEl.children);
+                    const nextKids = Array.from(nextEl.children);
+                    if (curKids.length !== nextKids.length) {
+                        curEl.replaceChildren(...Array.from(nextEl.childNodes).map((n) => document.importNode(n, true)));
+                        return;
+                    }
+                    for (let i = 0; i < curKids.length; i++) {
+                        const c = curKids[i];
+                        const n = nextKids[i];
+                        if (c.outerHTML === n.outerHTML) continue;
+                        if (c.tagName !== n.tagName) {
+                            c.replaceWith(document.importNode(n, true));
+                            continue;
+                        }
+                        if (c.tagName === 'IMG') {
+                            const nextSrc = n.getAttribute('src') || '';
+                            if (c.getAttribute('src') !== nextSrc && c.id !== 'galleryMainImage') {
+                                c.setAttribute('src', nextSrc);
+                            }
+                            const nextAlt = n.getAttribute('alt');
+                            if (nextAlt !== null) c.setAttribute('alt', nextAlt);
+                            continue;
+                        }
+                        if (c.children.length > 0 && c.children.length === n.children.length) {
+                            syncElement(c, n);
+                        } else {
+                            c.replaceWith(document.importNode(n, true));
+                        }
+                    }
+                };
+
+                // Preserve active gallery slide if still present on product.php
+                const prevGallerySrc = document.getElementById('galleryMainImage')?.getAttribute('src');
+                const prevChatEl = document.getElementById('chatBox');
+                const prevChatAtBottom = prevChatEl
+                    ? (prevChatEl.scrollHeight - prevChatEl.scrollTop - prevChatEl.clientHeight) < 30
+                    : false;
+
+                syncElement(curMain, nextMain);
+
+                if (prevGallerySrc) {
+                    const matchBtn = Array.from(curMain.querySelectorAll('[data-gallery-src]'))
+                        .find((b) => b.getAttribute('data-gallery-src') === prevGallerySrc);
+                    if (matchBtn instanceof HTMLElement) {
+                        matchBtn.click();
+                    }
+                }
+
+                const newChatEl = document.getElementById('chatBox');
+                if (newChatEl && prevChatAtBottom) {
+                    newChatEl.scrollTop = newChatEl.scrollHeight;
+                }
+            } catch (_) {
+                // Ignore transient background fetch errors
+            } finally {
+                refreshBusy = false;
+            }
+        }, 12000);
     }
 
     // Notifications Bell Dropdown, Browser Alert Opt-in & Live Polling (orders, messages, reports)
