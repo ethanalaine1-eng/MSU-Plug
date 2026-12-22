@@ -1,6 +1,18 @@
 /**
  * MSU Plug — Client-side Enhancements & Validation (CSP strict, zero inline JS)
  */
+let msuDeferredInstallPrompt = null;
+
+if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(() => undefined);
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    msuDeferredInstallPrompt = e;
+    window.dispatchEvent(new CustomEvent('msu-install-ready'));
+});
+
 document.addEventListener('DOMContentLoaded', () => {
     // Mobile navigation toggle & outside-tap dismissal
     const navToggle = document.getElementById('navToggle');
@@ -751,19 +763,15 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 15000);
     }
 
-    // PWA Service Worker registration & Dismissible Install App Pop-up
-    if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('sw.js').catch(() => undefined);
-    }
-
+    // PWA Dismissible Install App Pop-up (native install prompt on supported browsers)
     const installBanner = document.getElementById('installBanner');
     const dismissInstallBtn = document.getElementById('dismissInstallBtn');
     const installModal = document.getElementById('installAppModal');
     const installDismissKey = 'msu_plug_install_dismissed_v2';
-    let deferredInstallPrompt = null;
 
     const isStandaloneApp = window.matchMedia('(display-mode: standalone)').matches
         || window.navigator.standalone === true;
+    const isIosSafari = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
 
     const isInstallDismissed = () => {
         try {
@@ -786,24 +794,18 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    if (installBanner && !isStandaloneApp && !isInstallDismissed()) {
-        window.setTimeout(() => {
-            if (!isStandaloneApp && !isInstallDismissed()) {
-                installBanner.hidden = false;
-            }
-        }, 250);
-    }
-
-    window.addEventListener('beforeinstallprompt', (e) => {
-        e.preventDefault();
-        deferredInstallPrompt = e;
-        if (installBanner && !isStandaloneApp && !isInstallDismissed()) {
+    const showInstallBannerIfEligible = () => {
+        if (!installBanner || isStandaloneApp || isInstallDismissed()) return;
+        if (msuDeferredInstallPrompt || isIosSafari) {
             installBanner.hidden = false;
         }
-    });
+    };
+
+    showInstallBannerIfEligible();
+    window.addEventListener('msu-install-ready', showInstallBannerIfEligible);
 
     window.addEventListener('appinstalled', () => {
-        deferredInstallPrompt = null;
+        msuDeferredInstallPrompt = null;
         dismissInstallBanner(true);
         installModal?.classList.remove('open');
     });
@@ -814,17 +816,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.querySelectorAll('[data-install-app]').forEach((btn) => {
         btn.addEventListener('click', async () => {
-            if (deferredInstallPrompt) {
-                deferredInstallPrompt.prompt();
+            if (msuDeferredInstallPrompt) {
+                const promptEvent = msuDeferredInstallPrompt;
+                msuDeferredInstallPrompt = null;
+                await promptEvent.prompt();
                 try {
-                    const choice = await deferredInstallPrompt.userChoice;
+                    const choice = await promptEvent.userChoice;
                     if (choice && choice.outcome === 'accepted') {
                         dismissInstallBanner(true);
                     }
                 } catch (_) {
                     // Ignore cancelled prompt errors
                 }
-                deferredInstallPrompt = null;
             } else if (installModal) {
                 installModal.classList.add('open');
             }
