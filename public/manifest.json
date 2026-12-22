@@ -1,9 +1,9 @@
 {
-  "id": "./index.php",
+  "id": "./",
   "name": "MSU Plug — Maseno University Marketplace",
   "short_name": "MSU Plug",
   "description": "Trusted campus marketplace for Maseno University students and local traders.",
-  "start_url": "./index.php",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
