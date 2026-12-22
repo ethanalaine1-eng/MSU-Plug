@@ -1,7 +1,7 @@
 /**
  * MSU Plug Service Worker — Enables PWA installation while keeping PHP pages & APIs network-live.
  */
-const STATIC_CACHE = 'msu-plug-static-v1';
+const STATIC_CACHE = 'msu-plug-static-v2';
 const STATIC_ASSETS = [
     './assets/css/style.css',
     './assets/js/app.js',
@@ -37,8 +37,9 @@ self.addEventListener('fetch', (event) => {
     const url = new URL(req.url);
     if (url.origin !== self.location.origin) return;
 
-    // Never cache dynamic PHP pages, API endpoints, or uploaded images stale
-    if (url.pathname.endsWith('.php') || url.pathname.includes('/api/') || url.pathname.includes('/uploads/')) {
+    // Keep dynamic PHP pages, API endpoints, and uploads live on the network
+    if (url.pathname.endsWith('.php') || url.pathname === '/' || url.pathname.includes('/api/') || url.pathname.includes('/uploads/')) {
+        event.respondWith(fetch(req));
         return;
     }
 
