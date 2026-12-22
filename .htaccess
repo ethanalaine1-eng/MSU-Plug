@@ -1,0 +1,10 @@
+# Block direct access to sensitive config, database, and hidden files if hosted on Apache
+Options -Indexes
+<FilesMatch "^(\.env|\.git|\.htaccess|php\.ini|.*\.sql|.*\.sqlite|.*\.db|.*\.key|.*\.log)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Deny from all
+    </IfModule>
+</FilesMatch>

@@ -1,0 +1,366 @@
+<?php
+/**
+ * Orders & Campus Meetup Reservations Page
+ * Buyers track meetup requests & leave seller reviews on completed orders;
+ * Sellers confirm, complete, or cancel orders.
+ */
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/helpers.php';
+require_once __DIR__ . '/../includes/mpesa.php';
+
+$pdo = get_db();
+$user = require_login();
+$userId = (int)$user['user_id'];
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    verify_csrf();
+    $action = (string)($_POST['action'] ?? 'update_status');
+    $orderId = (int)($_POST['order_id'] ?? 0);
+
+    $stmt = $pdo->prepare('SELECT * FROM orders WHERE order_id = ? LIMIT 1');
+    $stmt->execute([$orderId]);
+    $order = $stmt->fetch();
+
+    if (!$order) {
+        set_flash('error', 'Order not found.');
+        redirect_to('orders.php');
+    }
+
+    $isSeller = (int)$order['seller_id'] === $userId;
+    $isBuyer = (int)$order['buyer_id'] === $userId;
+    $isAdmin = $user['role'] === 'admin';
+
+    if ($action === 'leave_review') {
+        if (!$isBuyer || $order['status'] !== 'completed') {
+            set_flash('error', 'Only the buyer of a completed order can leave a review.');
+            redirect_to('orders.php');
+        }
+        $rating = (int)($_POST['rating'] ?? 0);
+        $comment = mb_substr(trim((string)($_POST['comment'] ?? '')), 0, 1000);
+        if ($rating < 1 || $rating > 5) {
+            set_flash('error', 'Please choose a rating between 1 and 5 stars.');
+            redirect_to('orders.php');
+        }
+        try {
+            $revIns = $pdo->prepare('INSERT INTO reviews (order_id, reviewer_id, seller_id, rating, comment) VALUES (?, ?, ?, ?, ?)');
+            $revIns->execute([$orderId, $userId, (int)$order['seller_id'], $rating, $comment]);
+            set_flash('success', 'Thank you! Your seller review has been published.');
+        } catch (Throwable $e) {
+            set_flash('warning', 'You have already reviewed this order.');
+        }
+        redirect_to('orders.php');
+    }
+
+    if (!$isSeller && !$isBuyer && !$isAdmin) {
+        set_flash('error', 'Permission denied.');
+        redirect_to('orders.php');
+    }
+
+    if ($action === 'confirm_meetup') {
+        if (!$isBuyer || !in_array($order['status'], ['pending', 'confirmed'], true)) {
+            set_flash('error', 'Only the buyer on an active order can confirm the meetup.');
+            redirect_to('orders.php');
+        }
+        $pdo->prepare("UPDATE orders SET status = 'completed' WHERE order_id = ?")->execute([$orderId]);
+        set_flash('success', 'Meetup confirmed! Order #' . $orderId . ' is completed — you can now rate the seller.');
+        redirect_to('orders.php');
+    }
+
+    if ($action === 'verify_direct_mpesa') {
+        if (!$isSeller && !$isAdmin) {
+            set_flash('error', 'Only the seller can verify a direct M-Pesa payment.');
+            redirect_to('orders.php');
+        }
+        $checkoutId = trim((string)($_POST['checkout_request_id'] ?? ''));
+        $decision = (string)($_POST['decision'] ?? 'approve');
+
+        $txStmt = $pdo->prepare(
+            "SELECT * FROM mpesa_transactions
+             WHERE checkout_request_id = ? AND order_id = ? AND mode = 'direct_send' AND status = 'pending' LIMIT 1"
+        );
+        $txStmt->execute([$checkoutId, $orderId]);
+        $txRow = $txStmt->fetch();
+
+        if (!$txRow) {
+            set_flash('warning', 'Pending direct M-Pesa transaction not found.');
+            redirect_to('orders.php');
+        }
+
+        if ($decision === 'approve') {
+            mpesa_complete_payment(
+                $pdo,
+                $checkoutId,
+                0,
+                'Direct M-Pesa payment confirmed by seller.',
+                (string)$txRow['mpesa_receipt_number']
+            );
+            set_flash('success', 'Confirmed M-Pesa receipt ' . $txRow['mpesa_receipt_number'] . '! Order is now paid & confirmed.');
+        } else {
+            mpesa_complete_payment(
+                $pdo,
+                $checkoutId,
+                1,
+                'M-Pesa code rejected by seller — payment not found.',
+                (string)$txRow['mpesa_receipt_number']
+            );
+            set_flash('warning', 'M-Pesa code ' . $txRow['mpesa_receipt_number'] . ' was rejected. Buyer can resubmit.');
+        }
+        redirect_to('orders.php');
+    }
+
+    $newStatus = (string)($_POST['status'] ?? '');
+    $isPaid = ($order['payment_status'] ?? 'unpaid') === 'paid';
+    $allowed = false;
+    if (($isSeller || $isAdmin) && in_array($newStatus, ['confirmed', 'completed', 'cancelled'], true)) {
+        // Paid orders can only be cancelled by an administrator after payment resolution
+        if ($newStatus === 'cancelled' && $isPaid && !$isAdmin) {
+            set_flash('warning', 'Paid orders require administrator assistance to cancel or refund.');
+            redirect_to('orders.php');
+        }
+        $allowed = true;
+    } elseif ($isBuyer && $newStatus === 'cancelled' && !$isPaid && in_array($order['status'], ['pending', 'confirmed'], true)) {
+        $allowed = true;
+    }
+
+    if ($allowed) {
+        try {
+            $pdo->prepare('UPDATE orders SET status = ? WHERE order_id = ?')->execute([$newStatus, $orderId]);
+            if ($newStatus === 'completed') {
+                set_flash('success', 'Order #' . $orderId . ' marked Completed. If you have no more units left, mark the item as Sold in My Listings.');
+            } else {
+                set_flash('success', 'Order #' . $orderId . ' updated to ' . ucfirst($newStatus) . '.');
+            }
+        } catch (Throwable $e) {
+            set_flash('error', 'Could not update order.');
+        }
+    }
+
+    redirect_to('orders.php');
+}
+
+$ordersStmt = $pdo->prepare(
+    "SELECT o.*, p.title AS product_title, p.image_path,
+            b.full_name AS buyer_name, b.phone AS buyer_phone,
+            s.full_name AS seller_name, s.phone AS seller_phone,
+            r.review_id, r.rating AS review_rating,
+            (SELECT mt.mpesa_receipt_number FROM mpesa_transactions mt WHERE mt.order_id = o.order_id AND mt.status = 'paid' ORDER BY mt.transaction_id DESC LIMIT 1) AS mpesa_receipt,
+            (SELECT mt2.mpesa_receipt_number FROM mpesa_transactions mt2 WHERE mt2.order_id = o.order_id AND mt2.mode = 'direct_send' AND mt2.status = 'pending' ORDER BY mt2.transaction_id DESC LIMIT 1) AS pending_direct_code,
+            (SELECT mt3.checkout_request_id FROM mpesa_transactions mt3 WHERE mt3.order_id = o.order_id AND mt3.mode = 'direct_send' AND mt3.status = 'pending' ORDER BY mt3.transaction_id DESC LIMIT 1) AS pending_direct_checkout
+     FROM orders o
+     JOIN products p ON o.product_id = p.product_id
+     JOIN users b ON o.buyer_id = b.user_id
+     JOIN users s ON o.seller_id = s.user_id
+     LEFT JOIN reviews r ON r.order_id = o.order_id
+     WHERE o.buyer_id = ? OR o.seller_id = ?
+     ORDER BY o.created_at DESC, o.order_id DESC"
+);
+$ordersStmt->execute([$userId, $userId]);
+$allOrders = $ordersStmt->fetchAll();
+
+$viewFilter = (string)($_GET['view'] ?? 'all');
+if (!in_array($viewFilter, ['all', 'buying', 'selling', 'active'], true)) {
+    $viewFilter = 'all';
+}
+
+$counts = ['all' => count($allOrders), 'buying' => 0, 'selling' => 0, 'active' => 0];
+$orders = [];
+foreach ($allOrders as $oRow) {
+    $asBuyer = (int)$oRow['buyer_id'] === $userId;
+    $asSeller = (int)$oRow['seller_id'] === $userId;
+    $isAct = in_array($oRow['status'], ['pending', 'confirmed'], true);
+    if ($asBuyer) $counts['buying']++;
+    if ($asSeller) $counts['selling']++;
+    if ($isAct) $counts['active']++;
+
+    if ($viewFilter === 'buying' && !$asBuyer) continue;
+    if ($viewFilter === 'selling' && !$asSeller) continue;
+    if ($viewFilter === 'active' && !$isAct) continue;
+    $orders[] = $oRow;
+}
+
+$pageTitle = 'Orders & Meetup Reservations';
+require_once __DIR__ . '/../includes/header.php';
+?>
+
+<div class="container">
+    <div class="page-head">
+        <div>
+            <h1>Orders &amp; Meetup Reservations</h1>
+            <p class="text-muted" style="margin:0.2rem 0 0;">Track campus meetup reservations, M-Pesa payments, and buyer meetup confirmations.</p>
+        </div>
+        <a href="index.php#catalog" class="btn btn-outline">Browse Listings</a>
+    </div>
+
+    <?php if ($counts['all'] > 0): ?>
+        <div class="order-tabs" role="tablist" aria-label="Filter orders">
+            <a href="orders.php?view=all" class="order-tab <?= $viewFilter === 'all' ? 'active' : '' ?>">All Orders (<?= $counts['all'] ?>)</a>
+            <a href="orders.php?view=active" class="order-tab <?= $viewFilter === 'active' ? 'active' : '' ?>">Active Meetups (<?= $counts['active'] ?>)</a>
+            <a href="orders.php?view=buying" class="order-tab <?= $viewFilter === 'buying' ? 'active' : '' ?>">Buying (<?= $counts['buying'] ?>)</a>
+            <a href="orders.php?view=selling" class="order-tab <?= $viewFilter === 'selling' ? 'active' : '' ?>">Selling (<?= $counts['selling'] ?>)</a>
+        </div>
+    <?php endif; ?>
+
+    <?php if (empty($orders)): ?>
+        <div class="empty-state">
+            <h3>No orders or reservations yet</h3>
+            <p>Reserve an item from any listing page to coordinate pickup at a Maseno campus zone.</p>
+            <a href="index.php#catalog" class="btn btn-primary mt-1">Explore Marketplace</a>
+        </div>
+    <?php else: ?>
+        <div class="card">
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Order / Item</th>
+                            <th>Counterparty</th>
+                            <th>Meetup Zone</th>
+                            <th>Agreed Price</th>
+                            <th>Payment</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($orders as $ord): ?>
+                            <?php
+                            $iAmSeller = (int)$ord['seller_id'] === $userId;
+                            $iAmBuyer = (int)$ord['buyer_id'] === $userId;
+                            ?>
+                            <tr>
+                                <td>
+                                    <div class="table-item">
+                                        <img src="<?= e(product_image_url($ord['image_path'])) ?>" alt="">
+                                        <div>
+                                            <a href="product.php?id=<?= (int)$ord['product_id'] ?>" style="font-weight:600; color:var(--text);">
+                                                <?= e($ord['product_title']) ?>
+                                            </a>
+                                            <div class="text-muted" style="font-size:0.77rem;">
+                                                Order #ORD-<?= str_pad((string)$ord['order_id'], 4, '0', STR_PAD_LEFT) ?> &bull; <?= e(time_ago($ord['created_at'])) ?>
+                                            </div>
+                                            <?php if (!empty($ord['notes'])): ?>
+                                                <div class="text-muted" style="font-size:0.78rem;">Note: <?= e($ord['notes']) ?></div>
+                                            <?php endif; ?>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>
+                                    <strong><?= $iAmSeller ? 'Buyer: ' . e_pii($ord['buyer_name']) : 'Seller: ' . e_pii($ord['seller_name']) ?></strong>
+                                    <div class="text-muted" style="font-size:0.78rem;"><?= $iAmSeller ? e_pii($ord['buyer_phone']) : e_pii($ord['seller_phone']) ?></div>
+                                </td>
+                                <td><?= e($ord['meetup_location']) ?></td>
+                                <td><strong><?= format_kes($ord['agreed_price']) ?></strong></td>
+                                <td>
+                                    <?php $paySt = $ord['payment_status'] ?? 'unpaid'; ?>
+                                    <?php if ($paySt === 'paid'): ?>
+                                        <span class="badge badge-success">Paid</span>
+                                        <?php if (!empty($ord['mpesa_receipt'])): ?>
+                                            <div class="text-muted" style="font-size:0.74rem;"><?= e($ord['mpesa_receipt']) ?></div>
+                                        <?php endif; ?>
+                                    <?php elseif ($paySt === 'pending'): ?>
+                                        <span class="badge badge-warning">M-Pesa Pending</span>
+                                        <?php if (!empty($ord['pending_direct_code'])): ?>
+                                            <div class="text-muted" style="font-size:0.74rem;">Code: <strong><?= e($ord['pending_direct_code']) ?></strong></div>
+                                        <?php endif; ?>
+                                    <?php else: ?>
+                                        <span class="badge badge-neutral">Unpaid</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td><span class="badge <?= status_badge_class($ord['status'] === 'confirmed' ? 'reserved' : ($ord['status'] === 'completed' ? 'available' : ($ord['status'] === 'cancelled' ? 'removed' : 'pending'))) ?>"><?= e($ord['status']) ?></span></td>
+                                <td>
+                                    <div style="display:flex; gap:0.4rem; flex-wrap:wrap; align-items:center;">
+                                        <?php if (($iAmSeller || $user['role'] === 'admin') && !empty($ord['pending_direct_checkout'])): ?>
+                                            <form method="post" action="orders.php" style="display:inline-flex; gap:0.35rem; flex-wrap:wrap;">
+                                                <?= csrf_field() ?>
+                                                <input type="hidden" name="action" value="verify_direct_mpesa">
+                                                <input type="hidden" name="order_id" value="<?= (int)$ord['order_id'] ?>">
+                                                <input type="hidden" name="checkout_request_id" value="<?= e($ord['pending_direct_checkout']) ?>">
+                                                <button type="submit" name="decision" value="approve" class="btn btn-sm btn-primary">Confirm M-Pesa (<?= e($ord['pending_direct_code']) ?>)</button>
+                                                <button type="submit" name="decision" value="reject" class="btn btn-sm btn-danger">Reject Code</button>
+                                            </form>
+                                        <?php endif; ?>
+                                        <?php if ($iAmBuyer && in_array($ord['status'], ['pending', 'confirmed'], true) && ($ord['payment_status'] ?? 'unpaid') !== 'paid'): ?>
+                                            <a href="mpesa_pay.php?order_id=<?= (int)$ord['order_id'] ?>" class="btn btn-sm btn-accent">
+                                                <?= ($ord['payment_status'] ?? 'unpaid') === 'pending' ? 'Complete M-Pesa' : 'Pay with M-Pesa' ?>
+                                            </a>
+                                        <?php endif; ?>
+                                        <?php if ($iAmBuyer && in_array($ord['status'], ['pending', 'confirmed'], true)): ?>
+                                            <form method="post" action="orders.php" style="display:inline;">
+                                                <?= csrf_field() ?>
+                                                <input type="hidden" name="action" value="confirm_meetup">
+                                                <input type="hidden" name="order_id" value="<?= (int)$ord['order_id'] ?>">
+                                                <button type="submit" class="btn btn-sm btn-primary">Confirm Meetup Happened</button>
+                                            </form>
+                                        <?php endif; ?>
+                                        <?php if (in_array($ord['status'], ['pending', 'confirmed'], true)): ?>
+                                            <form method="post" action="orders.php" style="display:inline-flex; gap:0.35rem; flex-wrap:wrap;">
+                                                <?= csrf_field() ?>
+                                                <input type="hidden" name="action" value="update_status">
+                                                <input type="hidden" name="order_id" value="<?= (int)$ord['order_id'] ?>">
+                                                <?php if ($iAmSeller && $ord['status'] === 'pending'): ?>
+                                                    <button type="submit" name="status" value="confirmed" class="btn btn-sm btn-primary">Confirm</button>
+                                                <?php endif; ?>
+                                                <?php if ($iAmSeller): ?>
+                                                    <button type="submit" name="status" value="completed" class="btn btn-sm btn-outline">Mark Completed</button>
+                                                <?php endif; ?>
+                                                <?php if (($ord['payment_status'] ?? 'unpaid') !== 'paid' || $user['role'] === 'admin'): ?>
+                                                    <button type="submit" name="status" value="cancelled" class="btn btn-sm btn-danger">Cancel</button>
+                                                <?php endif; ?>
+                                            </form>
+                                        <?php elseif ($ord['status'] === 'completed' && $iAmBuyer): ?>
+                                            <?php if (!empty($ord['review_id'])): ?>
+                                                <span class="verified-badge">&#9733; Rated <?= (int)$ord['review_rating'] ?>/5</span>
+                                            <?php else: ?>
+                                                <button type="button" class="btn btn-sm btn-outline" data-open-modal="reviewModal<?= (int)$ord['order_id'] ?>">
+                                                    &#9733; Rate Seller
+                                                </button>
+                                                <div class="modal-backdrop" id="reviewModal<?= (int)$ord['order_id'] ?>" role="dialog" aria-modal="true">
+                                                    <div class="modal-card">
+                                                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                                                            <h3 style="margin:0;">Rate Seller: <?= e_pii($ord['seller_name']) ?></h3>
+                                                            <button type="button" class="alert-close" data-close-modal>&times;</button>
+                                                        </div>
+                                                        <p class="text-muted" style="font-size:0.85rem;">Item: <?= e($ord['product_title']) ?></p>
+                                                        <form method="post" action="orders.php">
+                                                            <?= csrf_field() ?>
+                                                            <input type="hidden" name="action" value="leave_review">
+                                                            <input type="hidden" name="order_id" value="<?= (int)$ord['order_id'] ?>">
+                                                            <div class="form-group">
+                                                                <label>Rating</label>
+                                                                <select name="rating" class="form-control" required>
+                                                                    <option value="5">5 Stars — Excellent</option>
+                                                                    <option value="4">4 Stars — Good</option>
+                                                                    <option value="3">3 Stars — Okay</option>
+                                                                    <option value="2">2 Stars — Below Average</option>
+                                                                    <option value="1">1 Star — Poor</option>
+                                                                </select>
+                                                            </div>
+                                                            <div class="form-group">
+                                                                <label>Comment</label>
+                                                                <textarea name="comment" rows="3" class="form-control" placeholder="Share your experience with punctuality and item condition..."></textarea>
+                                                            </div>
+                                                            <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+                                                                <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
+                                                                <button type="submit" class="btn btn-primary">Submit Review</button>
+                                                            </div>
+                                                        </form>
+                                                    </div>
+                                                </div>
+                                            <?php endif; ?>
+                                        <?php endif; ?>
+                                    </div>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    <?php endif; ?>
+</div>
+
+<?php require_once __DIR__ . '/../includes/footer.php'; ?>

@@ -1,0 +1,163 @@
+-- ============================================================================
+-- MySQL Schema: MSU Plug (Maseno University Campus Marketplace)
+-- Compatible with InfinityFree phpMyAdmin, cPanel, and XAMPP
+-- Select your target database first (e.g. if0_XXXX_msuplug), then import.
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS users (
+    user_id INT AUTO_INCREMENT PRIMARY KEY,
+    full_name VARCHAR(255) NOT NULL,
+    email VARCHAR(255) NOT NULL,
+    email_hash VARCHAR(64) NOT NULL UNIQUE,
+    username_hash VARCHAR(64) NOT NULL,
+    phone VARCHAR(120) NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    role ENUM('buyer', 'seller', 'admin') NOT NULL DEFAULT 'buyer',
+    status ENUM('active', 'suspended') NOT NULL DEFAULT 'active',
+    campus_location VARCHAR(100) DEFAULT 'Siriba Campus',
+    bio TEXT NULL,
+    is_verified TINYINT(1) NOT NULL DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_users_username_hash (username_hash)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS categories (
+    category_id INT AUTO_INCREMENT PRIMARY KEY,
+    category_name VARCHAR(100) NOT NULL UNIQUE,
+    description VARCHAR(255) NULL,
+    icon VARCHAR(40) DEFAULT 'tag'
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS products (
+    product_id INT AUTO_INCREMENT PRIMARY KEY,
+    seller_id INT NOT NULL,
+    category_id INT NOT NULL,
+    title VARCHAR(160) NOT NULL,
+    description TEXT NOT NULL,
+    price DECIMAL(10, 2) NOT NULL,
+    product_condition VARCHAR(50) NOT NULL DEFAULT 'Used - Good',
+    location VARCHAR(100) NOT NULL DEFAULT 'Siriba Campus',
+    image_path VARCHAR(255) NULL,
+    status ENUM('available', 'reserved', 'sold', 'removed') NOT NULL DEFAULT 'available',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_products_seller FOREIGN KEY (seller_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    CONSTRAINT fk_products_category FOREIGN KEY (category_id) REFERENCES categories(category_id) ON DELETE RESTRICT,
+    INDEX idx_products_status (status),
+    INDEX idx_products_category (category_id),
+    INDEX idx_products_price (price)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS inquiries (
+    inquiry_id INT AUTO_INCREMENT PRIMARY KEY,
+    buyer_id INT NOT NULL,
+    product_id INT NOT NULL,
+    message TEXT NOT NULL,
+    status ENUM('open', 'responded', 'closed') NOT NULL DEFAULT 'open',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_inquiries_buyer FOREIGN KEY (buyer_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    CONSTRAINT fk_inquiries_product FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS messages (
+    message_id INT AUTO_INCREMENT PRIMARY KEY,
+    inquiry_id INT NULL,
+    sender_id INT NOT NULL,
+    receiver_id INT NOT NULL,
+    product_id INT NOT NULL,
+    message_text TEXT NOT NULL,
+    is_read TINYINT(1) NOT NULL DEFAULT 0,
+    sent_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_messages_inquiry FOREIGN KEY (inquiry_id) REFERENCES inquiries(inquiry_id) ON DELETE SET NULL,
+    CONSTRAINT fk_messages_sender FOREIGN KEY (sender_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    CONSTRAINT fk_messages_receiver FOREIGN KEY (receiver_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    CONSTRAINT fk_messages_product FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS reports (
+    report_id INT AUTO_INCREMENT PRIMARY KEY,
+    reporter_id INT NOT NULL,
+    product_id INT NOT NULL,
+    reason VARCHAR(120) NOT NULL,
+    details TEXT NULL,
+    status ENUM('pending', 'reviewed', 'resolved', 'dismissed') NOT NULL DEFAULT 'pending',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_reports_reporter FOREIGN KEY (reporter_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    CONSTRAINT fk_reports_product FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS orders (
+    order_id INT AUTO_INCREMENT PRIMARY KEY,
+    buyer_id INT NOT NULL,
+    seller_id INT NOT NULL,
+    product_id INT NOT NULL,
+    agreed_price DECIMAL(10, 2) NOT NULL,
+    meetup_location VARCHAR(120) NOT NULL DEFAULT 'Main Gate / Student Center',
+    notes TEXT NULL,
+    status ENUM('pending', 'confirmed', 'completed', 'cancelled') NOT NULL DEFAULT 'pending',
+    payment_status ENUM('unpaid', 'pending', 'paid') NOT NULL DEFAULT 'unpaid',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_orders_buyer FOREIGN KEY (buyer_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    CONSTRAINT fk_orders_seller FOREIGN KEY (seller_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    CONSTRAINT fk_orders_product FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS login_attempts (
+    attempt_key VARCHAR(64) PRIMARY KEY,
+    attempts INT NOT NULL DEFAULT 0,
+    first_attempt_at INT NOT NULL,
+    locked_until INT NOT NULL DEFAULT 0
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS reviews (
+    review_id INT AUTO_INCREMENT PRIMARY KEY,
+    order_id INT NOT NULL UNIQUE,
+    reviewer_id INT NOT NULL,
+    seller_id INT NOT NULL,
+    rating TINYINT NOT NULL,
+    comment TEXT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_reviews_order FOREIGN KEY (order_id) REFERENCES orders(order_id) ON DELETE CASCADE,
+    CONSTRAINT fk_reviews_reviewer FOREIGN KEY (reviewer_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    CONSTRAINT fk_reviews_seller FOREIGN KEY (seller_id) REFERENCES users(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS watchlist (
+    user_id INT NOT NULL,
+    product_id INT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, product_id),
+    CONSTRAINT fk_watchlist_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    CONSTRAINT fk_watchlist_product FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS mpesa_transactions (
+    transaction_id INT AUTO_INCREMENT PRIMARY KEY,
+    order_id INT NOT NULL,
+    buyer_id INT NOT NULL,
+    seller_id INT NOT NULL,
+    product_id INT NOT NULL,
+    phone_number VARCHAR(32) NOT NULL,
+    amount DECIMAL(10, 2) NOT NULL,
+    merchant_request_id VARCHAR(100) NOT NULL,
+    checkout_request_id VARCHAR(100) NOT NULL UNIQUE,
+    mpesa_receipt_number VARCHAR(40) NULL,
+    result_code INT NULL,
+    result_desc VARCHAR(255) NULL,
+    mode VARCHAR(30) NOT NULL DEFAULT 'simulation',
+    status ENUM('pending', 'paid', 'failed', 'cancelled') NOT NULL DEFAULT 'pending',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_mpesa_order FOREIGN KEY (order_id) REFERENCES orders(order_id) ON DELETE CASCADE,
+    CONSTRAINT fk_mpesa_buyer FOREIGN KEY (buyer_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    CONSTRAINT fk_mpesa_seller FOREIGN KEY (seller_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    CONSTRAINT fk_mpesa_product FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS product_images (
+    image_id INT AUTO_INCREMENT PRIMARY KEY,
+    product_id INT NOT NULL,
+    image_path VARCHAR(255) NOT NULL,
+    sort_order INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_product_images_product FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE
+) ENGINE=InnoDB;

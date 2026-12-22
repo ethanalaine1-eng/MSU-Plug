@@ -1,0 +1,172 @@
+<?php
+/**
+ * Database Connection & Bootstrapper (PDO)
+ * Supports SQLite (default local) and MySQL (production/XAMPP)
+ */
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/../config/config.php';
+
+function get_db(): PDO
+{
+    static $pdo = null;
+    if ($pdo instanceof PDO) {
+        return $pdo;
+    }
+
+    if (DB_DRIVER === 'mysql') {
+        $dsn = sprintf(
+            'mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4',
+            MYSQL_HOST,
+            MYSQL_PORT,
+            MYSQL_DB
+        );
+        $pdo = new PDO($dsn, MYSQL_USER, MYSQL_PASS, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES => false,
+        ]);
+
+        // Auto-initialize tables and seed admin/categories on fresh MySQL databases (e.g. InfinityFree)
+        $hasUsersTable = (bool)$pdo->query("SHOW TABLES LIKE 'users'")->fetchColumn();
+        if (!$hasUsersTable) {
+            $schemaSql = (string)file_get_contents(__DIR__ . '/../database/schema.mysql.sql');
+            $schemaSql = (string)preg_replace('/^\s*--.*$/m', '', $schemaSql);
+            foreach (explode(';', $schemaSql) as $statement) {
+                $stmt = trim($statement);
+                if ($stmt !== '') {
+                    $pdo->exec($stmt);
+                }
+            }
+        }
+        $userCount = (int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
+        $catCount = (int)$pdo->query('SELECT COUNT(*) FROM categories')->fetchColumn();
+        if ($userCount === 0 || $catCount === 0) {
+            require_once __DIR__ . '/../database/seed.php';
+            seed_database($pdo);
+        }
+
+        return $pdo;
+    }
+
+    $dbDir = dirname(SQLITE_PATH);
+    if (!is_dir($dbDir)) {
+        mkdir($dbDir, 0775, true);
+    }
+
+    $needsInit = !file_exists(SQLITE_PATH) || filesize(SQLITE_PATH) === 0;
+    $pdo = new PDO('sqlite:' . SQLITE_PATH, null, null, [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_EMULATE_PREPARES => false,
+    ]);
+    $pdo->exec('PRAGMA foreign_keys = ON;');
+
+    if ($needsInit) {
+        $schemaSql = file_get_contents(__DIR__ . '/../database/schema.sqlite.sql');
+        $pdo->exec($schemaSql);
+        require_once __DIR__ . '/../database/seed.php';
+        seed_database($pdo);
+    } else {
+        // Ensure newer tables exist on existing prototype databases
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS orders (
+                order_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                buyer_id INTEGER NOT NULL,
+                seller_id INTEGER NOT NULL,
+                product_id INTEGER NOT NULL,
+                agreed_price REAL NOT NULL,
+                meetup_location TEXT NOT NULL DEFAULT 'Main Gate / Student Center',
+                notes TEXT,
+                status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'confirmed', 'completed', 'cancelled')),
+                payment_status TEXT NOT NULL DEFAULT 'unpaid' CHECK (payment_status IN ('unpaid', 'pending', 'paid')),
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (buyer_id) REFERENCES users(user_id) ON DELETE CASCADE,
+                FOREIGN KEY (seller_id) REFERENCES users(user_id) ON DELETE CASCADE,
+                FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE
+            )"
+        );
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS login_attempts (
+                attempt_key TEXT PRIMARY KEY,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                first_attempt_at INTEGER NOT NULL,
+                locked_until INTEGER NOT NULL DEFAULT 0
+            )"
+        );
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS reviews (
+                review_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                order_id INTEGER NOT NULL UNIQUE,
+                reviewer_id INTEGER NOT NULL,
+                seller_id INTEGER NOT NULL,
+                rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+                comment TEXT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (order_id) REFERENCES orders(order_id) ON DELETE CASCADE,
+                FOREIGN KEY (reviewer_id) REFERENCES users(user_id) ON DELETE CASCADE,
+                FOREIGN KEY (seller_id) REFERENCES users(user_id) ON DELETE CASCADE
+            )"
+        );
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS watchlist (
+                user_id INTEGER NOT NULL,
+                product_id INTEGER NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (user_id, product_id),
+                FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+                FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE
+            )"
+        );
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS mpesa_transactions (
+                transaction_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                order_id INTEGER NOT NULL,
+                buyer_id INTEGER NOT NULL,
+                seller_id INTEGER NOT NULL,
+                product_id INTEGER NOT NULL,
+                phone_number TEXT NOT NULL,
+                amount REAL NOT NULL,
+                merchant_request_id TEXT NOT NULL,
+                checkout_request_id TEXT NOT NULL UNIQUE,
+                mpesa_receipt_number TEXT,
+                result_code INTEGER,
+                result_desc TEXT,
+                mode TEXT NOT NULL DEFAULT 'simulation',
+                status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paid', 'failed', 'cancelled')),
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (order_id) REFERENCES orders(order_id) ON DELETE CASCADE,
+                FOREIGN KEY (buyer_id) REFERENCES users(user_id) ON DELETE CASCADE,
+                FOREIGN KEY (seller_id) REFERENCES users(user_id) ON DELETE CASCADE,
+                FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE
+            )"
+        );
+
+        // Migrate existing orders table if payment_status column is missing
+        $cols = $pdo->query('PRAGMA table_info(orders)')->fetchAll();
+        $hasPaymentCol = false;
+        foreach ($cols as $col) {
+            if (($col['name'] ?? '') === 'payment_status') {
+                $hasPaymentCol = true;
+                break;
+            }
+        }
+        if (!$hasPaymentCol) {
+            $pdo->exec("ALTER TABLE orders ADD COLUMN payment_status TEXT NOT NULL DEFAULT 'unpaid'");
+        }
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS product_images (
+                image_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                product_id INTEGER NOT NULL,
+                image_path TEXT NOT NULL,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE
+            )"
+        );
+    }
+
+    return $pdo;
+}

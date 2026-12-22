@@ -1,0 +1,338 @@
+<?php
+/**
+ * Unit, Integration & Security Test Suite (Section 3.8 Validation & Testing)
+ * Runs against an isolated in-memory SQLite database.
+ */
+
+declare(strict_types=1);
+
+// Force isolated simulation mode during automated unit/integration tests
+define('MPESA_MODE', 'simulation');
+
+require_once __DIR__ . '/../config/config.php';
+require_once __DIR__ . '/../includes/helpers.php';
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/mpesa.php';
+require_once __DIR__ . '/../database/seed.php';
+
+$passed = 0;
+$failed = 0;
+
+function assert_true(bool $condition, string $label): void
+{
+    global $passed, $failed;
+    if ($condition) {
+        $passed++;
+        echo "[PASS] {$label}\n";
+    } else {
+        $failed++;
+        echo "[FAIL] {$label}\n";
+    }
+}
+
+echo "=== MSU Plug — Unit, Integration & Security Tests ===\n\n";
+
+// 1. Setup isolated in-memory SQLite DB
+$pdo = new PDO('sqlite::memory:', null, null, [
+    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+]);
+$pdo->exec('PRAGMA foreign_keys = ON;');
+$schema = file_get_contents(__DIR__ . '/../database/schema.sqlite.sql');
+$pdo->exec($schema);
+seed_database($pdo);
+
+// Unit Test 1: Helper & Crypto Functions
+assert_true(format_kes(28500) === 'KES 28,500', 'Unit: format_kes formats Kenyan Shillings correctly');
+assert_true(e('<script>alert(1)</script>') === '&lt;script&gt;alert(1)&lt;/script&gt;', 'Unit: XSS escaping neutralizes HTML/script tags');
+
+$encName = pii_encrypt('Jane Achieng');
+assert_true(str_starts_with($encName, 'enc:v1:') && $encName !== 'Jane Achieng', 'Security: pii_encrypt encrypts user PII with AES-256-GCM');
+assert_true(pii_decrypt($encName) === 'Jane Achieng', 'Security: pii_decrypt restores original PII accurately');
+assert_true(hash_identifier('  Test@Maseno.AC.KE ') === hash_identifier('test@maseno.ac.ke'), 'Security: hash_identifier produces deterministic normalized HMAC-SHA256 hash');
+
+// Integration Test 2: Clean Seed State (Categories + Sole Admin, No Demo Accounts)
+$catCount = (int)$pdo->query('SELECT COUNT(*) FROM categories')->fetchColumn();
+$userCount = (int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
+assert_true($catCount === 7, "Integration: 7 campus categories seeded ({$catCount})");
+assert_true($userCount === 1, "Integration: Exactly 1 primary admin seeded with zero demo accounts ({$userCount})");
+
+$adminRow = $pdo->query('SELECT * FROM users LIMIT 1')->fetch();
+assert_true(
+    $adminRow !== false
+    && $adminRow['role'] === 'admin'
+    && $adminRow['email_hash'] === hash_identifier('mashmellow2024@gmail.com')
+    && str_starts_with($adminRow['email'], 'enc:v1:')
+    && str_starts_with($adminRow['full_name'], 'enc:v1:')
+    && pii_decrypt($adminRow['email']) === 'mashmellow2024@gmail.com'
+    && password_verify('Kinky@391', $adminRow['password_hash']),
+    'Security: Sole admin account stored with hashed email/username, encrypted PII, and valid bcrypt hash'
+);
+
+// Integration Test 3: User Registration with Encrypted PII & Password Hash
+$sellerEmail = 'student.seller@maseno.ac.ke';
+$sellerName  = 'Test Student Seller';
+$pdo->prepare(
+    'INSERT INTO users (full_name, email, email_hash, username_hash, phone, password_hash, role, campus_location)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+)->execute([
+    pii_encrypt($sellerName),
+    pii_encrypt($sellerEmail),
+    hash_identifier($sellerEmail),
+    hash_identifier($sellerName),
+    pii_encrypt('0711000222'),
+    password_hash('SecretPass99!', PASSWORD_DEFAULT),
+    'seller',
+    'Siriba Campus',
+]);
+$sellerId = (int)$pdo->lastInsertId();
+
+$buyerEmail = 'student.buyer@maseno.ac.ke';
+$buyerName  = 'Test Student Buyer';
+$pdo->prepare(
+    'INSERT INTO users (full_name, email, email_hash, username_hash, phone, password_hash, role, campus_location)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+)->execute([
+    pii_encrypt($buyerName),
+    pii_encrypt($buyerEmail),
+    hash_identifier($buyerEmail),
+    hash_identifier($buyerName),
+    pii_encrypt('0722000333'),
+    password_hash('BuyerPass99!', PASSWORD_DEFAULT),
+    'buyer',
+    'College Campus',
+]);
+$buyerId = (int)$pdo->lastInsertId();
+
+$lookedUp = $pdo->prepare('SELECT * FROM users WHERE email_hash = ?');
+$lookedUp->execute([hash_identifier($sellerEmail)]);
+$sellerRow = $lookedUp->fetch();
+assert_true($sellerRow !== false && password_verify('SecretPass99!', $sellerRow['password_hash']), 'Integration: Login lookup works via email_hash and bcrypt verify');
+
+// Integration Test 4: Listing Creation & Search/Filter
+$catId = (int)$pdo->query("SELECT category_id FROM categories WHERE category_name = 'Books & Textbooks'")->fetchColumn();
+$pdo->prepare(
+    'INSERT INTO products (seller_id, category_id, title, description, price, product_condition, location, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+)->execute([$sellerId, $catId, 'Discrete Mathematics Guide', 'Complete semester notes and past papers.', 750, 'Used - Good', 'Siriba Campus', 'available']);
+$newProdId = (int)$pdo->lastInsertId();
+
+$searchStmt = $pdo->prepare("SELECT * FROM products WHERE title LIKE ? AND category_id = ? AND price <= ?");
+$searchStmt->execute(['%Discrete%', $catId, 1000]);
+$found = $searchStmt->fetchAll();
+assert_true(count($found) === 1 && (int)$found[0]['product_id'] === $newProdId, 'Integration: Product listing saved and discoverable via keyword, category, and price filter');
+
+// Integration Test 5: Listing Status Tracking
+$pdo->prepare("UPDATE products SET status = 'reserved' WHERE product_id = ?")->execute([$newProdId]);
+$statusNow = $pdo->query("SELECT status FROM products WHERE product_id = {$newProdId}")->fetchColumn();
+assert_true($statusNow === 'reserved', 'Integration: Seller can update listing status to reserved');
+
+// Integration Test 6: Buyer Enquiry & Seller Reply
+$pdo->prepare('INSERT INTO inquiries (buyer_id, product_id, message, status) VALUES (?, ?, ?, ?)')
+    ->execute([$buyerId, $newProdId, 'Is this guide still available?', 'open']);
+$inqId = (int)$pdo->lastInsertId();
+$pdo->prepare('INSERT INTO messages (inquiry_id, sender_id, receiver_id, product_id, message_text) VALUES (?, ?, ?, ?, ?)')
+    ->execute([$inqId, $buyerId, $sellerId, $newProdId, 'Is this guide still available?']);
+$pdo->prepare("UPDATE inquiries SET status = 'responded' WHERE inquiry_id = ?")->execute([$inqId]);
+$inqStatus = $pdo->query("SELECT status FROM inquiries WHERE inquiry_id = {$inqId}")->fetchColumn();
+assert_true($inqStatus === 'responded', 'Integration: Buyer enquiry and seller response workflow updates status');
+
+// Integration Test 7: Meetup Order, Completion & Seller Review
+$pdo->prepare('INSERT INTO orders (buyer_id, seller_id, product_id, agreed_price, meetup_location, notes, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    ->execute([$buyerId, $sellerId, $newProdId, 750, 'Main Gate / Student Center', 'Meet at 2 PM', 'pending']);
+$ordId = (int)$pdo->lastInsertId();
+$pdo->prepare("UPDATE orders SET status = 'completed' WHERE order_id = ?")->execute([$ordId]);
+$pdo->prepare('INSERT INTO reviews (order_id, reviewer_id, seller_id, rating, comment) VALUES (?, ?, ?, ?, ?)')
+    ->execute([$ordId, $buyerId, $sellerId, 5, 'Great textbook condition!']);
+$avgRating = (float)$pdo->query("SELECT AVG(rating) FROM reviews WHERE seller_id = {$sellerId}")->fetchColumn();
+assert_true($avgRating === 5.0, 'Integration: Meetup order completion and seller review work end-to-end');
+
+// Integration Test 8: Watchlist Save & Remove
+$pdo->prepare('INSERT INTO watchlist (user_id, product_id) VALUES (?, ?)')->execute([$buyerId, $newProdId]);
+$savedCount = (int)$pdo->query("SELECT COUNT(*) FROM watchlist WHERE user_id = {$buyerId} AND product_id = {$newProdId}")->fetchColumn();
+$pdo->prepare('DELETE FROM watchlist WHERE user_id = ? AND product_id = ?')->execute([$buyerId, $newProdId]);
+$afterRemove = (int)$pdo->query("SELECT COUNT(*) FROM watchlist WHERE user_id = {$buyerId} AND product_id = {$newProdId}")->fetchColumn();
+assert_true($savedCount === 1 && $afterRemove === 0, 'Integration: Watchlist save and remove workflow works');
+
+// Integration Test 9: Report Submission & Admin Moderation
+$pdo->prepare('INSERT INTO reports (reporter_id, product_id, reason, details, status) VALUES (?, ?, ?, ?, ?)')
+    ->execute([$buyerId, $newProdId, 'Misleading description or price', 'Test moderation check', 'pending']);
+$repId = (int)$pdo->lastInsertId();
+$pdo->prepare("UPDATE reports SET status = 'resolved' WHERE report_id = ?")->execute([$repId]);
+$pdo->prepare("UPDATE products SET status = 'removed' WHERE product_id = ?")->execute([$newProdId]);
+$moderatedStatus = $pdo->query("SELECT status FROM products WHERE product_id = {$newProdId}")->fetchColumn();
+assert_true($moderatedStatus === 'removed', 'Integration: Admin report resolution can remove flagged listing');
+
+// Integration Test 10: Buyer-to-Seller Upgrade, Admin Promotion & Account Deletion
+$pdo->prepare("UPDATE users SET role = 'seller', password_hash = ? WHERE user_id = ?")
+    ->execute([password_hash('NewStrongPass9!', PASSWORD_DEFAULT), $buyerId]);
+$upgraded = $pdo->query("SELECT role, password_hash FROM users WHERE user_id = {$buyerId}")->fetch();
+assert_true($upgraded['role'] === 'seller' && password_verify('NewStrongPass9!', $upgraded['password_hash']), 'Integration: Buyer can upgrade to seller and update password hash');
+
+$pdo->prepare("UPDATE users SET role = 'admin' WHERE user_id = ?")->execute([$sellerId]);
+$newRole = $pdo->query("SELECT role FROM users WHERE user_id = {$sellerId}")->fetchColumn();
+$pdo->prepare('DELETE FROM users WHERE user_id = ?')->execute([$sellerId]);
+$stillExists = (int)$pdo->query("SELECT COUNT(*) FROM users WHERE user_id = {$sellerId}")->fetchColumn();
+assert_true($newRole === 'admin' && $stillExists === 0, 'Integration: Admin can promote and delete non-self user accounts');
+
+// Security Test 11: Open-redirect & Rate-limit Checks
+assert_true(sanitize_local_redirect('https://evil.com/phish') === 'index.php', 'Security: sanitize_local_redirect blocks external https URLs');
+assert_true(sanitize_local_redirect('//evil.com/phish') === 'index.php', 'Security: sanitize_local_redirect blocks protocol-relative URLs');
+assert_true(sanitize_local_redirect('product.php?id=3') === 'product.php?id=3', 'Security: sanitize_local_redirect allows safe local PHP paths');
+
+$testIp = '10.0.0.5';
+$testEmail = 'victim@maseno.ac.ke';
+for ($i = 0; $i < 5; $i++) {
+    record_failed_login($pdo, $testEmail, $testIp);
+}
+$lockSeconds = check_login_rate_limit($pdo, $testEmail, $testIp);
+assert_true($lockSeconds !== null && $lockSeconds > 0, 'Security: 5 failed login attempts trigger rate-limit lockout');
+clear_login_rate_limit($pdo, $testEmail, $testIp);
+assert_true(check_login_rate_limit($pdo, $testEmail, $testIp) === null, 'Security: Successful login clears rate-limit record');
+
+// M-Pesa Tests: Phone Normalization, STK Push Initiation & Completion
+assert_true(normalize_kenyan_phone('0712 345 678') === '254712345678', 'M-Pesa: Normalizes 07XX Kenyan phone number to 2547XX');
+assert_true(normalize_kenyan_phone('+254110223344') === '254110223344', 'M-Pesa: Normalizes +2541XX Kenyan phone number to 2541XX');
+assert_true(normalize_kenyan_phone('12345') === null, 'M-Pesa: Rejects invalid phone numbers');
+
+$mpesaBuyerEmail = 'mpesa.buyer@maseno.ac.ke';
+$pdo->prepare(
+    'INSERT INTO users (full_name, email, email_hash, username_hash, phone, password_hash, role, campus_location)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+)->execute([
+    pii_encrypt('Mpesa Buyer'),
+    pii_encrypt($mpesaBuyerEmail),
+    hash_identifier($mpesaBuyerEmail),
+    hash_identifier('Mpesa Buyer'),
+    pii_encrypt('0712345678'),
+    password_hash('MpesaPass9!', PASSWORD_DEFAULT),
+    'buyer',
+    'Siriba Campus',
+]);
+$mpBuyerId = (int)$pdo->lastInsertId();
+$mpAdminId = (int)$pdo->query("SELECT user_id FROM users WHERE role = 'admin' LIMIT 1")->fetchColumn();
+$pdo->prepare('INSERT INTO products (seller_id, category_id, title, description, price, product_condition, location, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    ->execute([$mpAdminId, $catId, 'M-Pesa Test Book', 'Clean textbook for testing STK Push.', 850, 'Used - Good', 'Siriba Campus', 'available']);
+$mpProdId = (int)$pdo->lastInsertId();
+$pdo->prepare('INSERT INTO orders (buyer_id, seller_id, product_id, agreed_price, meetup_location, status, payment_status) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    ->execute([$mpBuyerId, $mpAdminId, $mpProdId, 850, 'Main Gate / Student Center', 'pending', 'unpaid']);
+$mpOrdId = (int)$pdo->lastInsertId();
+$mpOrderRow = $pdo->query("SELECT * FROM orders WHERE order_id = {$mpOrdId}")->fetch();
+
+$stkRes = mpesa_initiate_stk_push($pdo, $mpOrderRow, '0712345678');
+assert_true($stkRes['ok'] === true && !empty($stkRes['checkout_request_id']), 'M-Pesa: STK Push initiates pending transaction in simulation mode');
+
+$completed = mpesa_complete_payment($pdo, $stkRes['checkout_request_id'], 0, 'Processed', 'UA94MPESA1');
+$paidOrder = $pdo->query("SELECT status, payment_status FROM orders WHERE order_id = {$mpOrdId}")->fetch();
+$paidProdStatus = $pdo->query("SELECT status FROM products WHERE product_id = {$mpProdId}")->fetchColumn();
+$txReceipt = $pdo->query("SELECT mpesa_receipt_number FROM mpesa_transactions WHERE checkout_request_id = '" . $stkRes['checkout_request_id'] . "'")->fetchColumn();
+assert_true(
+    $completed && $paidOrder['payment_status'] === 'paid' && $paidOrder['status'] === 'confirmed' && $paidProdStatus === 'available' && $txReceipt === 'UA94MPESA1',
+    'M-Pesa: Payment confirmation records receipt, marks order paid/confirmed, and leaves listing available for seller control'
+);
+
+// Security Regression 12: M-Pesa Callback Replay & Cooldown
+$pdo->prepare('INSERT INTO orders (buyer_id, seller_id, product_id, agreed_price, meetup_location, status, payment_status) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    ->execute([$mpBuyerId, $mpAdminId, $mpProdId, 850, 'Siriba Campus', 'pending', 'unpaid']);
+$mpOrd2Id = (int)$pdo->lastInsertId();
+$mpOrd2Row = $pdo->query("SELECT * FROM orders WHERE order_id = {$mpOrd2Id}")->fetch();
+$stk2 = mpesa_initiate_stk_push($pdo, $mpOrd2Row, '0712345678');
+$stkCooldown = mpesa_initiate_stk_push($pdo, $mpOrd2Row, '0712345678');
+assert_true($stk2['ok'] === true && $stkCooldown['ok'] === false, 'Security: M-Pesa 60-second cooldown blocks rapid duplicate STK Push spam');
+
+$cancelledOk = mpesa_complete_payment($pdo, $stk2['checkout_request_id'], 1032, 'Cancelled by user');
+$replayAttempt = mpesa_complete_payment($pdo, $stk2['checkout_request_id'], 0, 'Replayed success', 'FAKE999');
+assert_true($cancelledOk === true && $replayAttempt === false, 'Security: M-Pesa callback replay cannot flip a cancelled transaction to paid');
+
+// Security Regression 13: Action Rate Limiting (Registration)
+$regIp = '192.168.1.99';
+for ($i = 0; $i < 5; $i++) {
+    record_action_attempt($pdo, 'register', $regIp);
+}
+$regWait = check_action_rate_limit($pdo, 'register', $regIp);
+assert_true($regWait !== null && $regWait > 0, 'Security: Registration IP rate limit locks after 5 rapid attempts');
+
+// Direct M-Pesa Send Money Tests (Option 3)
+$pdo->prepare('INSERT INTO orders (buyer_id, seller_id, product_id, agreed_price, meetup_location, status, payment_status) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    ->execute([$mpBuyerId, $mpAdminId, $mpProdId, 850, 'Siriba Campus', 'pending', 'unpaid']);
+$dirOrdId = (int)$pdo->lastInsertId();
+$dirOrdRow = $pdo->query("SELECT * FROM orders WHERE order_id = {$dirOrdId}")->fetch();
+
+$dirBad = mpesa_submit_direct_code($pdo, $dirOrdRow, '0712345678', 'BAD!');
+assert_true($dirBad['ok'] === false, 'Direct M-Pesa: Rejects invalid confirmation code format');
+
+$dirOk = mpesa_submit_direct_code($pdo, $dirOrdRow, '0712345678', 'ulk6x76m2t');
+assert_true($dirOk['ok'] === true && $dirOk['code'] === 'ULK6X76M2T', 'Direct M-Pesa: Accepts & normalizes valid M-Pesa confirmation code');
+
+$dirDup = mpesa_submit_direct_code($pdo, $mpOrd2Row, '0712345678', 'ULK6X76M2T');
+assert_true($dirDup['ok'] === false, 'Security: Direct M-Pesa blocks reuse of an already-submitted code');
+
+$dirVerified = mpesa_complete_payment($pdo, $dirOk['checkout_request_id'], 0, 'Verified by seller', 'ULK6X76M2T');
+$dirOrdPaid = $pdo->query("SELECT payment_status, status FROM orders WHERE order_id = {$dirOrdId}")->fetch();
+assert_true($dirVerified && $dirOrdPaid['payment_status'] === 'paid' && $dirOrdPaid['status'] === 'confirmed', 'Direct M-Pesa: Seller confirmation marks order paid and confirmed');
+
+// Security Regression 14: M-Pesa Callback Underpayment Tampering Rejection
+$pdo->prepare('INSERT INTO orders (buyer_id, seller_id, product_id, agreed_price, meetup_location, status, payment_status) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    ->execute([$mpBuyerId, $mpAdminId, $mpProdId, 1500, 'Siriba Campus', 'pending', 'unpaid']);
+$underOrdId = (int)$pdo->lastInsertId();
+$underOrdRow = $pdo->query("SELECT * FROM orders WHERE order_id = {$underOrdId}")->fetch();
+$stkUnder = mpesa_initiate_stk_push($pdo, $underOrdRow, '0712345678');
+mpesa_complete_payment($pdo, $stkUnder['checkout_request_id'], 0, 'Tampered partial amount', 'TAMPER01', 1.0);
+$underTxStatus = $pdo->query("SELECT status FROM mpesa_transactions WHERE checkout_request_id = '" . $stkUnder['checkout_request_id'] . "'")->fetchColumn();
+$underOrdPay = $pdo->query("SELECT payment_status FROM orders WHERE order_id = {$underOrdId}")->fetchColumn();
+assert_true($underTxStatus === 'failed' && $underOrdPay === 'unpaid', 'Security: M-Pesa callback rejects underpaid amount tampering (1 KES vs 1500 KES)');
+
+// SafeSwap-Inspired Feature Tests: Support Contact, Multi-Photo Gallery, Trust Score & Meetup Confirmation
+assert_true(APP_NAME === 'MSU Plug', 'Brand: APP_NAME is set to MSU Plug');
+assert_true(SUPPORT_PHONE_DISPLAY === '+254705094378', 'Support: Displays configured MSU Plug support phone +254705094378');
+assert_true(SUPPORT_WHATSAPP_NUMBER === '254705094378' && str_starts_with(SUPPORT_WHATSAPP_URL, 'https://wa.me/254705094378'), 'Support: WhatsApp support URL targets +254705094378');
+
+$pdo->prepare('INSERT INTO product_images (product_id, image_path, sort_order) VALUES (?, ?, ?), (?, ?, ?)')
+    ->execute([$mpProdId, 'uploads/missing_test_a.jpg', 0, $mpProdId, 'uploads/missing_test_b.jpg', 1]);
+$fallbackGallery = get_product_images($pdo, $mpProdId, 'uploads/missing_test_a.jpg');
+assert_true($fallbackGallery === ['assets/img/placeholder-item.png'], 'Gallery: Falls back to placeholder when stored image files are missing');
+
+$tmpImgA = 'uploads/test_gallery_a_' . bin2hex(random_bytes(4)) . '.png';
+$tmpImgB = 'uploads/test_gallery_b_' . bin2hex(random_bytes(4)) . '.png';
+$pubBase = __DIR__ . '/../public/';
+if (!is_dir($pubBase . 'uploads')) {
+    mkdir($pubBase . 'uploads', 0755, true);
+}
+copy($pubBase . 'assets/img/placeholder-item.png', $pubBase . $tmpImgA);
+copy($pubBase . 'assets/img/placeholder-item.png', $pubBase . $tmpImgB);
+$pdo->prepare('DELETE FROM product_images WHERE product_id = ?')->execute([$mpProdId]);
+$pdo->prepare('INSERT INTO product_images (product_id, image_path, sort_order) VALUES (?, ?, ?), (?, ?, ?), (?, ?, ?)')
+    ->execute([$mpProdId, $tmpImgA, 0, $mpProdId, $tmpImgB, 1, $mpProdId, $tmpImgA, 2]);
+$galleryList = get_product_images($pdo, $mpProdId, $tmpImgA);
+@unlink($pubBase . $tmpImgA);
+@unlink($pubBase . $tmpImgB);
+assert_true(count($galleryList) === 2 && $galleryList[0] === $tmpImgA && $galleryList[1] === $tmpImgB, 'Gallery: Returns deduplicated ordered product photos');
+
+$trustBefore = seller_trust_score($pdo, $mpAdminId);
+$pdo->prepare('UPDATE orders SET status = ? WHERE order_id = ?')->execute(['completed', $dirOrdId]);
+$trustAfter = seller_trust_score($pdo, $mpAdminId);
+assert_true($trustBefore >= 0 && $trustBefore <= 100 && $trustAfter >= $trustBefore && $trustAfter <= 100, 'Trust Score: Stays within 0-100 and rewards completed meetups');
+
+$prodStatusAfterMeetup = $pdo->query("SELECT status FROM products WHERE product_id = {$mpProdId}")->fetchColumn();
+assert_true($prodStatusAfterMeetup === 'available', 'Orders: Meetup completion leaves multi-item listing available until seller marks Sold');
+
+// InfinityFree & Shared Hosting Compatibility Tests
+$mysqlSchema = (string)file_get_contents(__DIR__ . '/../database/schema.mysql.sql');
+assert_true(!preg_match('/^\s*(CREATE DATABASE|USE)\b/im', $mysqlSchema), 'Hosting: MySQL schema omits CREATE DATABASE / USE for InfinityFree phpMyAdmin compatibility');
+assert_true(file_exists(__DIR__ . '/../config/app.key') && trim((string)file_get_contents(__DIR__ . '/../config/app.key')) === trim((string)file_get_contents(__DIR__ . '/../config/.app.key')), 'Hosting: Non-hidden config/app.key matches config/.app.key');
+assert_true(file_exists(__DIR__ . '/../index.php'), 'Hosting: Root index.php exists for htdocs uploads');
+
+$uploadsHtaccess = (string)file_get_contents(__DIR__ . '/../public/uploads/.htaccess');
+assert_true(!str_contains($uploadsHtaccess, 'ExecCGI'), 'Hosting: public/uploads/.htaccess avoids ExecCGI for InfinityFree compatibility');
+
+$origFwd = $_SERVER['HTTP_X_FORWARDED_PROTO'] ?? null;
+$_SERVER['HTTP_X_FORWARDED_PROTO'] = 'https';
+assert_true(is_https_request() === true, 'Hosting: Detects HTTPS behind Cloudflare/InfinityFree reverse proxy');
+if ($origFwd === null) {
+    unset($_SERVER['HTTP_X_FORWARDED_PROTO']);
+} else {
+    $_SERVER['HTTP_X_FORWARDED_PROTO'] = $origFwd;
+}
+
+echo "\nSummary: {$passed} passed, {$failed} failed.\n";
+exit($failed > 0 ? 1 : 0);

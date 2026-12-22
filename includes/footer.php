@@ -1,0 +1,112 @@
+<?php
+/**
+ * Shared Footer (Clean Editorial Dark-Forest Theme)
+ */
+
+declare(strict_types=1);
+?>
+</main>
+
+<footer class="site-footer">
+    <div class="container footer-grid">
+        <div>
+            <div class="brand footer-brand">
+                <span class="brand-mark" aria-hidden="true">M</span>
+                <span class="brand-text">
+                    <strong style="color:#fff;">MSU Plug</strong>
+                    <small style="color:#a7c4b5;">Maseno University Campus Trade</small>
+                </span>
+            </div>
+            <p class="footer-note">
+                A dedicated, categorized digital marketplace connecting Maseno University students, student entrepreneurs, and local traders around Siriba, Nyawita, Mabungo, and Maseno Town.
+            </p>
+        </div>
+        <div>
+            <h4>Marketplace</h4>
+            <ul>
+                <li><a href="index.php#catalog">Browse Listings</a></li>
+                <li><a href="listing_form.php">Sell an Item</a></li>
+                <li><a href="messages.php">Messages &amp; Enquiries</a></li>
+                <li><a href="safety.php">Campus Safety Guide</a></li>
+            </ul>
+        </div>
+        <div>
+            <h4>Campus Pickup Zones</h4>
+            <ul>
+                <li>Main Gate &amp; Student Center</li>
+                <li>Siriba &amp; College Campus</li>
+                <li>Nyawita &amp; Tsunami Hostels</li>
+                <li>Mabungo &amp; Maseno Town</li>
+            </ul>
+        </div>
+        <div>
+            <h4>Safe Trading Notice &amp; Support</h4>
+            <p class="footer-note">
+                Enquiries and meetups are coordinated on-platform; always inspect goods in person at public campus spots before completing payment directly.
+            </p>
+            <p class="footer-note" style="margin-top:10px;">
+                <a href="safety.php" class="footer-support-link" style="margin-right:12px;">Help &amp; Safety Center</a>
+                <a href="<?= e(SUPPORT_WHATSAPP_URL) ?>" target="_blank" rel="noopener noreferrer" class="footer-support-link">
+                    WhatsApp Support: <?= e(SUPPORT_PHONE_DISPLAY) ?>
+                </a>
+            </p>
+        </div>
+    </div>
+    <div class="container footer-bottom">
+        <span>&copy; <?= date('Y') ?> MSU Plug. All rights reserved.</span>
+    </div>
+</footer>
+
+<button type="button" class="back-to-top" id="backToTop" title="Back to top" aria-label="Back to top">
+    &uarr; Top
+</button>
+
+<div class="assistant-widget" aria-live="polite">
+    <div class="assistant-panel" id="assistantPanel" role="dialog" aria-label="MSU Plug Help and Support Assistant">
+        <div class="assistant-head">
+            <div>
+                <strong>MSU Plug Help &amp; Support</strong>
+                <small><span class="assistant-online-dot" aria-hidden="true"></span>Maseno Support &bull; <?= e(SUPPORT_PHONE_DISPLAY) ?></small>
+            </div>
+            <button type="button" class="assistant-close" id="assistantClose" aria-label="Close assistant">&times;</button>
+        </div>
+        <div class="assistant-body">
+            <div class="assistant-messages" id="assistantMessages">
+                <div class="assistant-msg bot">
+                    <p>Hi! Ask me about buying, selling, M-Pesa, Trust Scores, or safe campus meetup spots — or chat directly with support on WhatsApp.</p>
+                </div>
+            </div>
+            <div class="assistant-chips">
+                <button type="button" class="assistant-chip" data-faq-topic="buy">Buy safely</button>
+                <button type="button" class="assistant-chip" data-faq-topic="sell">Sell &amp; photos</button>
+                <button type="button" class="assistant-chip" data-faq-topic="mpesa">M-Pesa help</button>
+                <button type="button" class="assistant-chip" data-faq-topic="zones">Meetup zones</button>
+                <button type="button" class="assistant-chip" data-faq-topic="trust">Trust Score</button>
+                <button type="button" class="assistant-chip" data-faq-topic="report">Report issue</button>
+            </div>
+            <form class="assistant-form" id="assistantForm" autocomplete="off">
+                <input type="text" id="assistantInput" class="assistant-input" maxlength="200" placeholder="Type a question (e.g. refund, photos)..." aria-label="Ask a support question">
+                <button type="submit" class="assistant-send">Ask</button>
+            </form>
+            <div class="assistant-footer-actions">
+                <a href="safety.php" class="assistant-center-link">Visit Help Center</a>
+                <a href="<?= e(SUPPORT_WHATSAPP_URL) ?>"
+                   id="assistantWhatsappBtn"
+                   data-whatsapp-base="<?= e('https://wa.me/' . SUPPORT_WHATSAPP_NUMBER) ?>"
+                   target="_blank"
+                   rel="noopener noreferrer"
+                   class="btn btn-primary btn-sm assistant-wa-btn">
+                    WhatsApp Support (<?= e(SUPPORT_PHONE_DISPLAY) ?>)
+                </a>
+            </div>
+        </div>
+    </div>
+    <button type="button" class="assistant-fab" id="assistantToggle" aria-expanded="false" aria-controls="assistantPanel">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>Help &amp; Support</span>
+    </button>
+</div>
+
+<script src="assets/js/app.js"></script>
+</body>
+</html>

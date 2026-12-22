@@ -1,0 +1,305 @@
+<?php
+/**
+ * General View, Formatting, Validation & Upload Helpers
+ */
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/../config/config.php';
+require_once __DIR__ . '/crypto.php';
+
+function e(?string $value): string
+{
+    return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
+}
+
+function e_pii(?string $stored): string
+{
+    return htmlspecialchars(pii_decrypt($stored), ENT_QUOTES, 'UTF-8');
+}
+
+function user_initials(string $fullName): string
+{
+    $fullName = pii_decrypt($fullName);
+    $parts = preg_split('/\s+/', trim($fullName)) ?: [];
+    $initials = '';
+    foreach (array_slice($parts, 0, 2) as $p) {
+        if ($p !== '') {
+            $initials .= mb_strtoupper(mb_substr($p, 0, 1));
+        }
+    }
+    return $initials !== '' ? $initials : 'U';
+}
+
+function format_kes(float|int|string $amount): string
+{
+    return 'KES ' . number_format((float)$amount, 0, '.', ',');
+}
+
+function time_ago(string $datetime): string
+{
+    $timestamp = strtotime($datetime);
+    if ($timestamp === false) {
+        return $datetime;
+    }
+    $diff = time() - $timestamp;
+    if ($diff < 60) {
+        return 'Just now';
+    }
+    if ($diff < 3600) {
+        $mins = (int)floor($diff / 60);
+        return $mins . ' min' . ($mins === 1 ? '' : 's') . ' ago';
+    }
+    if ($diff < 86400) {
+        $hrs = (int)floor($diff / 3600);
+        return $hrs . ' hr' . ($hrs === 1 ? '' : 's') . ' ago';
+    }
+    if ($diff < 604800) {
+        $days = (int)floor($diff / 86400);
+        return $days . ' day' . ($days === 1 ? '' : 's') . ' ago';
+    }
+    return date('M j, Y', $timestamp);
+}
+
+function status_badge_class(string $status): string
+{
+    return match ($status) {
+        'available', 'active', 'resolved' => 'badge-success',
+        'reserved', 'pending', 'open', 'reviewed' => 'badge-warning',
+        'sold', 'responded', 'closed' => 'badge-info',
+        'removed', 'suspended', 'dismissed' => 'badge-danger',
+        default => 'badge-neutral',
+    };
+}
+
+function handle_product_image_upload(array $file): array
+{
+    if (($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+        return ['ok' => true, 'path' => null];
+    }
+
+    if (($file['error'] ?? UPLOAD_ERR_OK) !== UPLOAD_ERR_OK) {
+        return ['ok' => false, 'error' => 'Image upload failed or exceeded the server upload size limit (8 MB max).'];
+    }
+
+    if (($file['size'] ?? 0) > UPLOAD_MAX_BYTES) {
+        return ['ok' => false, 'error' => 'Image must be 8 MB or smaller.'];
+    }
+
+    $tmpName = $file['tmp_name'] ?? '';
+    if (!is_uploaded_file($tmpName)) {
+        return ['ok' => false, 'error' => 'Invalid upload source.'];
+    }
+
+    $imgInfo = @getimagesize($tmpName);
+    if ($imgInfo === false || empty($imgInfo[2])) {
+        return ['ok' => false, 'error' => 'Uploaded file is not a valid image.'];
+    }
+
+    $width = (int)($imgInfo[0] ?? 0);
+    $height = (int)($imgInfo[1] ?? 0);
+    if ($width < 1 || $height < 1 || $width > 6000 || $height > 6000) {
+        return ['ok' => false, 'error' => 'Image dimensions must be between 1x1 and 6000x6000 pixels.'];
+    }
+
+    $allowed = [
+        'image/jpeg' => 'jpg',
+        'image/png'  => 'png',
+        'image/webp' => 'webp',
+        'image/gif'  => 'gif',
+    ];
+
+    $mime = image_type_to_mime_type((int)$imgInfo[2]);
+    if (class_exists('finfo')) {
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $detected = $finfo->file($tmpName);
+        if (is_string($detected) && $detected !== '') {
+            $mime = $detected;
+        }
+    }
+
+    if (!isset($allowed[$mime])) {
+        return ['ok' => false, 'error' => 'Only valid JPG, PNG, WebP, or GIF images are allowed.'];
+    }
+
+    if (!is_dir(UPLOAD_DIR)) {
+        mkdir(UPLOAD_DIR, 0755, true);
+    }
+
+    $ext = $allowed[$mime];
+    $filename = 'item_' . bin2hex(random_bytes(8)) . '.' . $ext;
+    $dest = UPLOAD_DIR . DIRECTORY_SEPARATOR . $filename;
+
+    // Re-encode via GD when available to strip EXIF/GPS metadata and any embedded polyglot payloads
+    $reencoded = false;
+    if (extension_loaded('gd')) {
+        $srcImg = match ($mime) {
+            'image/jpeg' => @imagecreatefromjpeg($tmpName),
+            'image/png'  => @imagecreatefrompng($tmpName),
+            'image/webp' => function_exists('imagecreatefromwebp') ? @imagecreatefromwebp($tmpName) : false,
+            'image/gif'  => @imagecreatefromgif($tmpName),
+            default      => false,
+        };
+        if ($srcImg !== false) {
+            if ($mime === 'image/png') {
+                imagealphablending($srcImg, false);
+                imagesavealpha($srcImg, true);
+                $reencoded = imagepng($srcImg, $dest, 6);
+            } elseif ($mime === 'image/webp' && function_exists('imagewebp')) {
+                $reencoded = imagewebp($srcImg, $dest, 85);
+            } elseif ($mime === 'image/gif') {
+                $reencoded = imagegif($srcImg, $dest);
+            } else {
+                $reencoded = imagejpeg($srcImg, $dest, 85);
+            }
+            imagedestroy($srcImg);
+        }
+    }
+
+    if (!$reencoded && !move_uploaded_file($tmpName, $dest)) {
+        return ['ok' => false, 'error' => 'Could not save uploaded image.'];
+    }
+
+    @chmod($dest, 0644);
+
+    return ['ok' => true, 'path' => 'uploads/' . $filename];
+}
+
+function product_image_url(?string $imagePath): string
+{
+    if (!empty($imagePath)) {
+        $fullPath = __DIR__ . '/../public/' . ltrim($imagePath, '/');
+        if (file_exists($fullPath)) {
+            return $imagePath;
+        }
+    }
+    return 'assets/img/placeholder-item.png';
+}
+
+/**
+ * Handles multi-photo uploads (`name="images[]"`) with the same GD/dimension security checks.
+ */
+function handle_product_images_upload(array $files, int $maxCount = UPLOAD_MAX_FILES): array
+{
+    if (!isset($files['name']) || !is_array($files['name'])) {
+        return ['ok' => true, 'paths' => []];
+    }
+
+    $paths = [];
+    $errors = [];
+    $total = count($files['name']);
+
+    for ($i = 0; $i < $total; $i++) {
+        $err = (int)($files['error'][$i] ?? UPLOAD_ERR_NO_FILE);
+        if ($err === UPLOAD_ERR_NO_FILE) {
+            continue;
+        }
+        if (count($paths) >= $maxCount) {
+            $errors[] = "You can upload up to {$maxCount} photos per listing.";
+            break;
+        }
+        $single = [
+            'name'     => $files['name'][$i] ?? '',
+            'type'     => $files['type'][$i] ?? '',
+            'tmp_name' => $files['tmp_name'][$i] ?? '',
+            'error'    => $err,
+            'size'     => (int)($files['size'][$i] ?? 0),
+        ];
+        $res = handle_product_image_upload($single);
+        if (!$res['ok']) {
+            $errors[] = $res['error'];
+        } elseif ($res['path'] !== null) {
+            $paths[] = $res['path'];
+        }
+    }
+
+    if (!empty($errors)) {
+        return ['ok' => false, 'error' => implode(' ', array_unique($errors)), 'paths' => $paths];
+    }
+
+    return ['ok' => true, 'paths' => $paths];
+}
+
+/**
+ * Returns all valid image paths for a product (gallery table + primary fallback).
+ */
+function get_product_images(PDO $pdo, int $productId, ?string $primaryPath = null): array
+{
+    $stmt = $pdo->prepare('SELECT image_path FROM product_images WHERE product_id = ? ORDER BY sort_order ASC, image_id ASC');
+    $stmt->execute([$productId]);
+    $rows = $stmt->fetchAll(PDO::FETCH_COLUMN);
+
+    $paths = [];
+    foreach ($rows as $p) {
+        if (is_string($p) && $p !== '' && !in_array($p, $paths, true)) {
+            $full = __DIR__ . '/../public/' . ltrim($p, '/');
+            if (file_exists($full)) {
+                $paths[] = $p;
+            }
+        }
+    }
+
+    if (!empty($primaryPath) && !in_array($primaryPath, $paths, true)) {
+        $full = __DIR__ . '/../public/' . ltrim($primaryPath, '/');
+        if (file_exists($full)) {
+            array_unshift($paths, $primaryPath);
+        }
+    }
+
+    if (empty($paths)) {
+        $paths[] = 'assets/img/placeholder-item.png';
+    }
+
+    return $paths;
+}
+
+/**
+ * Computes a 0-100 Seller Trust Score from verification, completed orders, ratings, and resolved reports.
+ */
+function seller_trust_score(PDO $pdo, int $sellerId): int
+{
+    $score = 70;
+
+    $vStmt = $pdo->prepare('SELECT is_verified FROM users WHERE user_id = ? LIMIT 1');
+    $vStmt->execute([$sellerId]);
+    if ((int)$vStmt->fetchColumn() === 1) {
+        $score += 15;
+    }
+
+    $ordStmt = $pdo->prepare("SELECT COUNT(*) FROM orders WHERE seller_id = ? AND (status = 'completed' OR payment_status = 'paid')");
+    $ordStmt->execute([$sellerId]);
+    $completedOrders = (int)$ordStmt->fetchColumn();
+    $score += min(10, $completedOrders * 2);
+
+    $revStmt = $pdo->prepare('SELECT AVG(rating) AS avg_r, COUNT(*) AS cnt FROM reviews WHERE seller_id = ?');
+    $revStmt->execute([$sellerId]);
+    $rev = $revStmt->fetch();
+    if ($rev && (int)$rev['cnt'] > 0) {
+        $avg = (float)$rev['avg_r'];
+        if ($avg >= 4.0) {
+            $score += 5;
+        } elseif ($avg < 3.0) {
+            $score -= 10;
+        }
+    }
+
+    $repStmt = $pdo->prepare(
+        "SELECT COUNT(*) FROM reports r
+         JOIN products p ON r.product_id = p.product_id
+         WHERE p.seller_id = ? AND r.status = 'resolved'"
+    );
+    $repStmt->execute([$sellerId]);
+    $resolvedReports = (int)$repStmt->fetchColumn();
+    $score -= ($resolvedReports * 10);
+
+    return max(35, min(100, $score));
+}
+
+function redirect_to(string $url): never
+{
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_write_close();
+    }
+    header('Location: ' . $url);
+    exit;
+}

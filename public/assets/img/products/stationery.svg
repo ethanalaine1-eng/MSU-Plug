@@ -1,0 +1,15 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" width="640" height="480">
+  <defs>
+    <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7c2d12"/>
+      <stop offset="100%" stop-color="#f97316"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="480" fill="url(#g)"/>
+  <circle cx="540" cy="80" r="110" fill="rgba(255,255,255,0.08)"/>
+  <circle cx="100" cy="400" r="140" fill="rgba(255,255,255,0.06)"/>
+  <rect x="60" y="135" width="520" height="210" rx="22" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.28)" stroke-width="2"/>
+  <text x="320" y="218" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="36" font-weight="800" fill="#ffffff" letter-spacing="2">STATIONERY</text>
+  <text x="320" y="268" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="500" fill="rgba(255,255,255,0.92)">A4 Notebooks & Print</text>
+  <text x="320" y="315" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#fde68a">MASENO UNIVERSITY SMARTMARKET</text>
+</svg>
