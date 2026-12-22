@@ -457,11 +457,243 @@ document.addEventListener('DOMContentLoaded', () => {
             if (active && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName)) return;
             if (document.querySelector('.modal-backdrop.open')) return;
             if (document.getElementById('assistantPanel')?.classList.contains('open')) return;
+            if (document.getElementById('notifDropdown')?.classList.contains('open')) return;
             // Do not auto-reload if a flash alert is currently displayed
             if (document.querySelector('.flash-stack .alert')) return;
 
             sessionStorage.setItem(savedScrollKey, String(window.scrollY));
             window.location.reload();
         }, 10000);
+    }
+
+    // Notifications Bell Dropdown, Browser Alert Opt-in & Live Polling (orders, messages, reports)
+    const notifBellBtn = document.getElementById('notifBellBtn');
+    const notifDropdown = document.getElementById('notifDropdown');
+    const notifBellCount = document.getElementById('notifBellCount');
+    const notifList = document.getElementById('notifList');
+    const enableBrowserNotifsBtn = document.getElementById('enableBrowserNotifsBtn');
+    const notifToastStack = document.getElementById('notifToastStack');
+
+    if (notifBellBtn && notifDropdown) {
+        notifBellBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            avatarDropdown?.classList.remove('open');
+            avatarBtn?.setAttribute('aria-expanded', 'false');
+            const open = notifDropdown.classList.toggle('open');
+            notifBellBtn.setAttribute('aria-expanded', String(open));
+        });
+        notifDropdown.addEventListener('click', (e) => e.stopPropagation());
+        document.addEventListener('click', () => {
+            notifDropdown.classList.remove('open');
+            notifBellBtn.setAttribute('aria-expanded', 'false');
+        });
+    }
+
+    if (enableBrowserNotifsBtn && 'Notification' in window) {
+        const syncNotifPermBtn = () => {
+            enableBrowserNotifsBtn.hidden = Notification.permission !== 'default';
+        };
+        syncNotifPermBtn();
+        enableBrowserNotifsBtn.addEventListener('click', async () => {
+            try {
+                await Notification.requestPermission();
+            } catch (_) {
+                // Ignore permission prompt errors
+            }
+            syncNotifPermBtn();
+        });
+    }
+
+    const showToastNotification = (item) => {
+        if (!notifToastStack) return;
+        const a = document.createElement('a');
+        a.className = 'notif-toast';
+        a.href = item.url || 'orders.php';
+        const strong = document.createElement('strong');
+        strong.textContent = item.title || 'MSU Plug Update';
+        const span = document.createElement('span');
+        span.textContent = item.body || '';
+        a.appendChild(strong);
+        a.appendChild(span);
+        notifToastStack.appendChild(a);
+        window.setTimeout(() => a.remove(), 6500);
+    };
+
+    const showNativeBrowserNotif = async (item) => {
+        if (!('Notification' in window) || Notification.permission !== 'granted') return;
+        try {
+            if ('serviceWorker' in navigator) {
+                const reg = await navigator.serviceWorker.getRegistration();
+                if (reg && reg.showNotification) {
+                    reg.showNotification(item.title || 'MSU Plug', {
+                        body: item.body || '',
+                        icon: 'assets/img/icon-192.png',
+                        tag: item.id || 'msu-plug-alert',
+                    });
+                    return;
+                }
+            }
+            const n = new Notification(item.title || 'MSU Plug', {
+                body: item.body || '',
+                icon: 'assets/img/icon-192.png',
+            });
+            n.onclick = () => {
+                window.focus();
+                if (item.url) window.location.href = item.url;
+            };
+        } catch (_) {
+            // Ignore notification errors in restricted contexts
+        }
+    };
+
+    const renderNotifList = (items) => {
+        if (!notifList) return;
+        notifList.innerHTML = '';
+        if (!items || items.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'notif-empty';
+            empty.textContent = 'You are all caught up! New orders, M-Pesa updates, and messages appear here.';
+            notifList.appendChild(empty);
+            return;
+        }
+        items.forEach((item) => {
+            const a = document.createElement('a');
+            a.className = `notif-item notif-type-${item.type || 'order'}`;
+            a.href = item.url || 'orders.php';
+
+            const top = document.createElement('div');
+            top.className = 'notif-item-top';
+            const strong = document.createElement('strong');
+            strong.textContent = item.title || '';
+            const small = document.createElement('small');
+            small.textContent = item.time || '';
+            top.appendChild(strong);
+            top.appendChild(small);
+
+            const desc = document.createElement('span');
+            desc.textContent = item.body || '';
+
+            a.appendChild(top);
+            a.appendChild(desc);
+            notifList.appendChild(a);
+        });
+    };
+
+    if (notifBellBtn) {
+        const seenStorageKey = 'msm_seen_notif_ids';
+        let seenIds = new Set();
+        let hasBaseline = false;
+        try {
+            const raw = localStorage.getItem(seenStorageKey);
+            if (raw) {
+                seenIds = new Set(JSON.parse(raw));
+                hasBaseline = true;
+            }
+        } catch (_) {
+            seenIds = new Set();
+        }
+
+        const pollNotifications = async () => {
+            try {
+                const resp = await fetch('api/notifications.php', {
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                });
+                if (!resp.ok) return;
+                const data = await resp.json();
+                if (!data.ok) return;
+
+                if (notifBellCount) {
+                    const total = Number(data.total || 0);
+                    notifBellCount.hidden = total <= 0;
+                    notifBellCount.textContent = total > 99 ? '99+' : String(total);
+                }
+                const ordersBadge = document.getElementById('ordersNavBadge');
+                if (ordersBadge) {
+                    const oCount = Number(data.order_alerts || 0);
+                    ordersBadge.hidden = oCount <= 0;
+                    ordersBadge.textContent = String(oCount);
+                }
+
+                renderNotifList(data.items || []);
+
+                const incomingIds = (data.items || []).map((i) => i.id).filter(Boolean);
+                if (hasBaseline) {
+                    (data.items || []).forEach((item) => {
+                        if (item.id && !seenIds.has(item.id)) {
+                            showToastNotification(item);
+                            showNativeBrowserNotif(item);
+                        }
+                    });
+                }
+                seenIds = new Set(incomingIds);
+                hasBaseline = true;
+                try {
+                    localStorage.setItem(seenStorageKey, JSON.stringify(Array.from(seenIds).slice(0, 40)));
+                } catch (_) {
+                    // Ignore storage errors
+                }
+            } catch (_) {
+                // Ignore transient network errors
+            }
+        };
+
+        pollNotifications();
+        window.setInterval(() => {
+            if (!document.hidden) {
+                pollNotifications();
+            }
+        }, 15000);
+    }
+
+    // PWA Service Worker registration & Install App button
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('sw.js').catch(() => undefined);
+    }
+
+    const installBtn = document.getElementById('installAppBtn');
+    const installModal = document.getElementById('installAppModal');
+    let deferredInstallPrompt = null;
+
+    const isStandaloneApp = window.matchMedia('(display-mode: standalone)').matches
+        || window.navigator.standalone === true;
+
+    if (installBtn && isStandaloneApp) {
+        installBtn.hidden = true;
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        if (installBtn && !isStandaloneApp) {
+            installBtn.hidden = false;
+        }
+    });
+
+    window.addEventListener('appinstalled', () => {
+        deferredInstallPrompt = null;
+        if (installBtn) {
+            installBtn.hidden = true;
+        }
+        installModal?.classList.remove('open');
+    });
+
+    if (installBtn) {
+        installBtn.addEventListener('click', async () => {
+            if (deferredInstallPrompt) {
+                deferredInstallPrompt.prompt();
+                try {
+                    const choice = await deferredInstallPrompt.userChoice;
+                    if (choice && choice.outcome === 'accepted') {
+                        installBtn.hidden = true;
+                    }
+                } catch (_) {
+                    // Ignore cancelled prompt errors
+                }
+                deferredInstallPrompt = null;
+            } else if (installModal) {
+                installModal.classList.add('open');
+            }
+        });
     }
 });

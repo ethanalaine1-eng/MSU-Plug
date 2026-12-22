@@ -324,6 +324,15 @@ assert_true(file_exists(__DIR__ . '/../index.php'), 'Hosting: Root index.php exi
 
 $uploadsHtaccess = (string)file_get_contents(__DIR__ . '/../public/uploads/.htaccess');
 assert_true(!str_contains($uploadsHtaccess, 'ExecCGI'), 'Hosting: public/uploads/.htaccess avoids ExecCGI for InfinityFree compatibility');
+assert_true(file_exists(__DIR__ . '/../public/manifest.webmanifest'), 'PWA: Web app manifest exists');
+assert_true(file_exists(__DIR__ . '/../public/sw.js'), 'PWA: Service worker exists');
+assert_true(file_exists(__DIR__ . '/../public/assets/img/icon-192.png') && file_exists(__DIR__ . '/../public/assets/img/icon-512.png'), 'PWA: 192px and 512px app icons exist');
+
+require_once __DIR__ . '/../includes/notifications.php';
+$sellerNotifs = get_user_notifications($pdo, $mpAdminId, 'admin');
+assert_true(isset($sellerNotifs['total'], $sellerNotifs['order_alerts'], $sellerNotifs['items']) && is_array($sellerNotifs['items']), 'Notifications: Aggregates order, message, and admin moderation alerts');
+$buyerNotifs = get_user_notifications($pdo, $mpBuyerId, 'buyer');
+assert_true($buyerNotifs['order_alerts'] >= 1, 'Notifications: Tracks buyer active/unreviewed order alerts');
 
 $origFwd = $_SERVER['HTTP_X_FORWARDED_PROTO'] ?? null;
 $_SERVER['HTTP_X_FORWARDED_PROTO'] = 'https';

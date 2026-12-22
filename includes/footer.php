@@ -57,6 +57,8 @@ declare(strict_types=1);
     </div>
 </footer>
 
+<div class="notif-toast-stack" id="notifToastStack" aria-live="polite"></div>
+
 <button type="button" class="back-to-top" id="backToTop" title="Back to top" aria-label="Back to top">
     &uarr; Top
 </button>
@@ -105,6 +107,35 @@ declare(strict_types=1);
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
         <span>Help &amp; Support</span>
     </button>
+</div>
+
+<div class="modal-backdrop" id="installAppModal" role="dialog" aria-modal="true" aria-labelledby="installAppTitle">
+    <div class="modal-card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h3 id="installAppTitle" style="margin:0;">Install MSU Plug App</h3>
+            <button type="button" class="alert-close" data-close-modal>&times;</button>
+        </div>
+        <p class="text-muted" style="font-size:0.88rem; margin:0.45rem 0 0.85rem;">
+            Add <strong>MSU Plug</strong> to your home screen or desktop for faster access like a native app.
+        </p>
+        <div class="install-steps">
+            <div class="install-step">
+                <strong>Android (Chrome / Edge)</strong>
+                <span class="text-muted">Tap the browser menu (&vellip;) and select <strong>Install app</strong> or <strong>Add to Home screen</strong>.</span>
+            </div>
+            <div class="install-step">
+                <strong>iPhone / iPad (Safari)</strong>
+                <span class="text-muted">Tap the <strong>Share</strong> icon (&uarr;) at the bottom bar, then choose <strong>Add to Home Screen</strong>.</span>
+            </div>
+            <div class="install-step">
+                <strong>Windows / Mac (Chrome / Edge)</strong>
+                <span class="text-muted">Click the install icon in the right side of the address bar or open browser menu &rarr; <strong>Install MSU Plug</strong>.</span>
+            </div>
+        </div>
+        <div style="display:flex; justify-content:flex-end; margin-top:1rem;">
+            <button type="button" class="btn btn-primary" data-close-modal>Got it</button>
+        </div>
+    </div>
 </div>
 
 <script src="assets/js/app.js"></script>

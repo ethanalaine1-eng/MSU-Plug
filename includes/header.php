@@ -7,9 +7,16 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/helpers.php';
+require_once __DIR__ . '/notifications.php';
 
 $currentUser = current_user();
-$unreadCount = $currentUser ? unread_message_count((int)$currentUser['user_id']) : 0;
+$notifSummary = $currentUser
+    ? get_user_notifications(get_db(), (int)$currentUser['user_id'], (string)$currentUser['role'])
+    : ['unread_messages' => 0, 'order_alerts' => 0, 'pending_reports' => 0, 'total' => 0, 'items' => []];
+$unreadCount = (int)$notifSummary['unread_messages'];
+$orderAlertCount = (int)$notifSummary['order_alerts'];
+$pendingReportCount = (int)$notifSummary['pending_reports'];
+$totalNotifCount = (int)$notifSummary['total'];
 $myListingCount = $currentUser ? user_listing_count((int)$currentUser['user_id']) : 0;
 $flashes = consume_flashes();
 $currentPage = basename($_SERVER['PHP_SELF'] ?? 'index.php');
@@ -26,6 +33,12 @@ $pageTitle = isset($pageTitle) && $pageTitle !== ''
     <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg">
     <link rel="icon" type="image/png" sizes="64x64" href="assets/img/favicon.png">
     <link rel="shortcut icon" href="favicon.ico">
+    <link rel="manifest" href="manifest.webmanifest">
+    <meta name="theme-color" content="#164433">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="MSU Plug">
+    <link rel="apple-touch-icon" href="assets/img/icon-192.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -54,11 +67,21 @@ $pageTitle = isset($pageTitle) && $pageTitle !== ''
                 <?php endif; ?>
             </a>
             <?php if ($currentUser): ?>
-                <a href="orders.php" class="<?= $currentPage === 'orders.php' ? 'active' : '' ?>">Orders</a>
+                <a href="orders.php" class="<?= $currentPage === 'orders.php' ? 'active' : '' ?>">
+                    Orders
+                    <?php if ($orderAlertCount > 0): ?>
+                        <span class="nav-pill" id="ordersNavBadge"><?= $orderAlertCount ?></span>
+                    <?php endif; ?>
+                </a>
             <?php endif; ?>
             <a href="safety.php" class="<?= $currentPage === 'safety.php' ? 'active' : '' ?>">Help &amp; Safety</a>
             <?php if ($currentUser && $currentUser['role'] === 'admin'): ?>
-                <a href="admin.php" class="<?= $currentPage === 'admin.php' ? 'active' : '' ?>">Admin</a>
+                <a href="admin.php" class="<?= $currentPage === 'admin.php' ? 'active' : '' ?>">
+                    Admin
+                    <?php if ($pendingReportCount > 0): ?>
+                        <span class="nav-pill nav-pill-warn" id="adminNavBadge"><?= $pendingReportCount ?></span>
+                    <?php endif; ?>
+                </a>
             <?php endif; ?>
         </nav>
 
@@ -70,13 +93,40 @@ $pageTitle = isset($pageTitle) && $pageTitle !== ''
         </form>
 
         <div class="header-actions">
+            <button type="button" class="btn btn-outline btn-pill install-app-btn" id="installAppBtn" title="Install MSU Plug app on your phone or computer">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span>Install App</span>
+            </button>
             <?php if ($currentUser): ?>
-                <a href="messages.php" class="icon-btn" title="Enquiries &amp; Messages" aria-label="Messages">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
-                    <?php if ($unreadCount > 0): ?>
-                        <span class="bell-dot"></span>
-                    <?php endif; ?>
-                </a>
+                <div class="notif-menu">
+                    <button type="button" class="icon-btn" id="notifBellBtn" title="Notifications" aria-label="Notifications" aria-expanded="false">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+                        <span class="bell-count" id="notifBellCount"<?= $totalNotifCount > 0 ? '' : ' hidden' ?>>
+                            <?= $totalNotifCount > 99 ? '99+' : $totalNotifCount ?>
+                        </span>
+                    </button>
+                    <div class="notif-dropdown" id="notifDropdown" role="region" aria-label="Notifications list">
+                        <div class="notif-dropdown-head">
+                            <strong>Notifications</strong>
+                            <button type="button" class="notif-perm-btn" id="enableBrowserNotifsBtn" hidden>Enable alerts</button>
+                        </div>
+                        <div class="notif-list" id="notifList">
+                            <?php if (empty($notifSummary['items'])): ?>
+                                <div class="notif-empty">You&rsquo;re all caught up! New orders, M-Pesa updates, and messages appear here.</div>
+                            <?php else: ?>
+                                <?php foreach ($notifSummary['items'] as $nItem): ?>
+                                    <a href="<?= e($nItem['url']) ?>" class="notif-item notif-type-<?= e($nItem['type']) ?>">
+                                        <div class="notif-item-top">
+                                            <strong><?= e($nItem['title']) ?></strong>
+                                            <small><?= e($nItem['time']) ?></small>
+                                        </div>
+                                        <span><?= e($nItem['body']) ?></span>
+                                    </a>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                </div>
                 <a href="listing_form.php" class="btn btn-primary btn-pill">+ Sell an item</a>
                 <div class="avatar-menu">
                     <button type="button" class="avatar-btn" id="avatarMenuBtn" aria-expanded="false" title="<?= e($currentUser['full_name']) ?>">

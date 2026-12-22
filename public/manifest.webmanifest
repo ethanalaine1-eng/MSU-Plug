@@ -1,0 +1,25 @@
+{
+  "name": "MSU Plug — Maseno University Marketplace",
+  "short_name": "MSU Plug",
+  "description": "Trusted campus marketplace for Maseno University students and local traders.",
+  "start_url": "./index.php",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#fcfbf7",
+  "theme_color": "#164433",
+  "icons": [
+    {
+      "src": "assets/img/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "assets/img/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

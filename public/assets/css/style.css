@@ -2205,3 +2205,215 @@ img {
     pointer-events: auto;
     transform: translateY(0);
 }
+
+/* ==========================================================================
+   Install App Button & PWA Guide Modal
+   ========================================================================== */
+.install-app-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.42rem 0.85rem;
+    font-size: 0.82rem;
+    white-space: nowrap;
+}
+
+.install-app-btn[hidden] {
+    display: none !important;
+}
+
+@media (max-width: 520px) {
+    .install-app-btn span {
+        display: none;
+    }
+    .install-app-btn {
+        padding: 0.42rem 0.58rem;
+    }
+}
+
+.install-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.install-step {
+    border: 1px solid var(--border);
+    background: var(--surface-soft);
+    border-radius: var(--radius-sm);
+    padding: 0.7rem 0.85rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    font-size: 0.86rem;
+}
+
+/* ==========================================================================
+   Notification Bell Center, Nav Pills & Live Toast Alerts
+   ========================================================================== */
+.nav-pill-warn {
+    background: #d97706;
+    color: #ffffff;
+}
+
+.notif-menu {
+    position: relative;
+}
+
+.bell-count {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: #dc2626;
+    color: #ffffff;
+    font-size: 0.67rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid #ffffff;
+    line-height: 1;
+}
+
+.bell-count[hidden] {
+    display: none !important;
+}
+
+.notif-dropdown {
+    display: none;
+    position: absolute;
+    right: 0;
+    top: calc(100% + 8px);
+    width: min(350px, calc(100vw - 24px));
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-lg);
+    z-index: 300;
+    overflow: hidden;
+}
+
+.notif-dropdown.open {
+    display: block;
+}
+
+.notif-dropdown-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.75rem 0.95rem;
+    background: var(--surface-soft);
+    border-bottom: 1px solid var(--border);
+    font-size: 0.88rem;
+}
+
+.notif-perm-btn {
+    border: 1px solid var(--primary);
+    background: var(--primary-light);
+    color: var(--primary);
+    border-radius: 999px;
+    padding: 0.2rem 0.6rem;
+    font-size: 0.73rem;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.notif-perm-btn[hidden] {
+    display: none !important;
+}
+
+.notif-list {
+    max-height: 360px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+}
+
+.notif-empty {
+    padding: 1.25rem 1rem;
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 0.84rem;
+}
+
+.notif-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.75rem 0.95rem;
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+    text-decoration: none !important;
+    transition: background-color 0.15s ease;
+}
+
+.notif-item:last-child {
+    border-bottom: none;
+}
+
+.notif-item:hover {
+    background: var(--surface-soft);
+}
+
+.notif-item-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.5rem;
+}
+
+.notif-item-top strong {
+    font-size: 0.85rem;
+    color: var(--primary);
+}
+
+.notif-item-top small {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.notif-item span {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    line-height: 1.4;
+}
+
+.notif-toast-stack {
+    position: fixed;
+    top: 82px;
+    right: 18px;
+    z-index: 960;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    width: min(325px, calc(100vw - 32px));
+    pointer-events: none;
+}
+
+.notif-toast {
+    pointer-events: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    background: #164433;
+    color: #ffffff;
+    border-radius: var(--radius-sm);
+    padding: 0.78rem 0.95rem;
+    box-shadow: var(--shadow-lg);
+    text-decoration: none !important;
+}
+
+.notif-toast strong {
+    font-size: 0.86rem;
+}
+
+.notif-toast span {
+    font-size: 0.79rem;
+    color: #d7ece0;
+}
