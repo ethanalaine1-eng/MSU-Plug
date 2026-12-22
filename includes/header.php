@@ -93,10 +93,6 @@ $pageTitle = isset($pageTitle) && $pageTitle !== ''
         </form>
 
         <div class="header-actions">
-            <button type="button" class="btn btn-outline btn-pill install-app-btn" id="installAppBtn" title="Install MSU Plug app on your phone or computer">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                <span>Install App</span>
-            </button>
             <?php if ($currentUser): ?>
                 <div class="notif-menu">
                     <button type="button" class="icon-btn" id="notifBellBtn" title="Notifications" aria-label="Notifications" aria-expanded="false">

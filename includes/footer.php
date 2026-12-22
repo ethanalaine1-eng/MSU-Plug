@@ -109,6 +109,16 @@ declare(strict_types=1);
     </button>
 </div>
 
+<div class="install-popup" id="installBanner" role="dialog" aria-label="Install MSU Plug app" hidden>
+    <img src="assets/img/icon-192.png" alt="MSU Plug icon" class="install-popup-icon">
+    <div class="install-popup-copy">
+        <strong>Install MSU Plug App</strong>
+        <span>Quick access from your home screen</span>
+    </div>
+    <button type="button" class="btn btn-primary btn-sm install-popup-cta" id="installAppBtn">Install</button>
+    <button type="button" class="install-popup-close" id="dismissInstallBtn" title="Dismiss" aria-label="Dismiss install prompt">&times;</button>
+</div>
+
 <div class="modal-backdrop" id="installAppModal" role="dialog" aria-modal="true" aria-labelledby="installAppTitle">
     <div class="modal-card">
         <div style="display:flex; justify-content:space-between; align-items:center;">

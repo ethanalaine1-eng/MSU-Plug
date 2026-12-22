@@ -646,37 +646,67 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 15000);
     }
 
-    // PWA Service Worker registration & Install App button
+    // PWA Service Worker registration & Dismissible Install App Pop-up
     if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('sw.js').catch(() => undefined);
     }
 
+    const installBanner = document.getElementById('installBanner');
     const installBtn = document.getElementById('installAppBtn');
+    const dismissInstallBtn = document.getElementById('dismissInstallBtn');
     const installModal = document.getElementById('installAppModal');
+    const installDismissKey = 'msm_install_dismissed';
     let deferredInstallPrompt = null;
 
     const isStandaloneApp = window.matchMedia('(display-mode: standalone)').matches
         || window.navigator.standalone === true;
 
-    if (installBtn && isStandaloneApp) {
-        installBtn.hidden = true;
+    const isInstallDismissed = () => {
+        try {
+            return localStorage.getItem(installDismissKey) === '1';
+        } catch (_) {
+            return false;
+        }
+    };
+
+    const dismissInstallBanner = (persist = true) => {
+        if (installBanner) {
+            installBanner.hidden = true;
+        }
+        if (persist) {
+            try {
+                localStorage.setItem(installDismissKey, '1');
+            } catch (_) {
+                // Ignore storage errors
+            }
+        }
+    };
+
+    if (installBanner && !isStandaloneApp && !isInstallDismissed()) {
+        window.setTimeout(() => {
+            if (!isStandaloneApp && !isInstallDismissed()) {
+                installBanner.hidden = false;
+            }
+        }, 1200);
     }
 
     window.addEventListener('beforeinstallprompt', (e) => {
         e.preventDefault();
         deferredInstallPrompt = e;
-        if (installBtn && !isStandaloneApp) {
-            installBtn.hidden = false;
+        if (installBanner && !isStandaloneApp && !isInstallDismissed()) {
+            installBanner.hidden = false;
         }
     });
 
     window.addEventListener('appinstalled', () => {
         deferredInstallPrompt = null;
-        if (installBtn) {
-            installBtn.hidden = true;
-        }
+        dismissInstallBanner(true);
         installModal?.classList.remove('open');
     });
+
+    if (dismissInstallBtn) {
+        dismissInstallBtn.addEventListener('click', () => dismissInstallBanner(true));
+    }
 
     if (installBtn) {
         installBtn.addEventListener('click', async () => {
@@ -685,7 +715,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 try {
                     const choice = await deferredInstallPrompt.userChoice;
                     if (choice && choice.outcome === 'accepted') {
-                        installBtn.hidden = true;
+                        dismissInstallBanner(true);
                     }
                 } catch (_) {
                     // Ignore cancelled prompt errors
