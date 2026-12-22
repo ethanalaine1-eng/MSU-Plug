@@ -42,7 +42,7 @@ $supportTopics = [
         <div style="display:flex; gap:0.55rem; flex-wrap:wrap;">
             <button type="button" class="btn btn-outline" data-open-assistant>Open Support Assistant</button>
             <a href="<?= e(SUPPORT_WHATSAPP_URL) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
-                WhatsApp Support (<?= e(SUPPORT_PHONE_DISPLAY) ?>)
+                WhatsApp Support
             </a>
         </div>
     </div>
@@ -53,7 +53,7 @@ $supportTopics = [
                 <span class="verified-badge" style="margin-bottom:0.45rem;">Official Campus Support Desk</span>
                 <h2 style="margin:0 0 0.35rem; font-size:1.3rem;">Need immediate help with an order or listing?</h2>
                 <p class="text-muted" style="margin:0;">
-                    Message our MSU Plug support team directly on WhatsApp at <strong><?= e(SUPPORT_PHONE_DISPLAY) ?></strong>, or pick a specific topic below to start a pre-filled chat.
+                    Message our MSU Plug support team directly on WhatsApp, or pick a specific topic below to start a pre-filled chat.
                 </p>
             </div>
             <div class="support-hero-actions">

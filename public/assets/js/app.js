@@ -279,7 +279,7 @@ document.addEventListener('DOMContentLoaded', () => {
         },
         report: {
             label: 'Report a listing or dispute',
-            text: 'Use the "Report Listing" button on any product page or chat directly with our Maseno Support desk on WhatsApp (+254705094378) with your order or listing ID.',
+            text: 'Use the "Report Listing" button on any product page or tap WhatsApp Support below with your order or listing ID.',
             links: [{ label: 'Help Center', href: 'safety.php' }]
         },
         account: {
@@ -378,7 +378,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 } else {
                     appendAssistantMsg(
                         'bot',
-                        'Thanks for asking! For specific order or listing assistance, tap the green WhatsApp Support button below to send this question straight to our team (+254705094378).',
+                        'Thanks for asking! For specific order or listing assistance, tap the green WhatsApp Support button below to send this question straight to our support team.',
                         [{ label: 'Visit Help Center', href: 'safety.php' }]
                     );
                 }

@@ -48,7 +48,7 @@ declare(strict_types=1);
             <p class="footer-note" style="margin-top:10px;">
                 <a href="safety.php" class="footer-support-link" style="margin-right:12px;">Help &amp; Safety Center</a>
                 <a href="<?= e(SUPPORT_WHATSAPP_URL) ?>" target="_blank" rel="noopener noreferrer" class="footer-support-link">
-                    WhatsApp Support: <?= e(SUPPORT_PHONE_DISPLAY) ?>
+                    WhatsApp Support
                 </a>
             </p>
         </div>
@@ -69,7 +69,7 @@ declare(strict_types=1);
         <div class="assistant-head">
             <div>
                 <strong>MSU Plug Help &amp; Support</strong>
-                <small><span class="assistant-online-dot" aria-hidden="true"></span>Maseno Support &bull; <?= e(SUPPORT_PHONE_DISPLAY) ?></small>
+                <small><span class="assistant-online-dot" aria-hidden="true"></span>Maseno Campus Support Desk</small>
             </div>
             <button type="button" class="assistant-close" id="assistantClose" aria-label="Close assistant">&times;</button>
         </div>
@@ -99,7 +99,7 @@ declare(strict_types=1);
                    target="_blank"
                    rel="noopener noreferrer"
                    class="btn btn-primary btn-sm assistant-wa-btn">
-                    WhatsApp Support (<?= e(SUPPORT_PHONE_DISPLAY) ?>)
+                    Chat on WhatsApp Support
                 </a>
             </div>
         </div>
