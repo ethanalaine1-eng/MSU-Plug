@@ -205,8 +205,15 @@ require_once __DIR__ . '/../includes/header.php';
 
     <div class="market-layout">
         <!-- Filter Sidebar -->
-        <aside class="filter-card">
-            <h3>Filter &amp; Refine</h3>
+        <?php $hasActiveFilter = ($category > 0 || $q !== '' || $location !== '' || $condition !== '' || $minPrice !== '' || $maxPrice !== '' || $status !== 'active_only' || $sort !== 'newest'); ?>
+        <aside class="filter-card <?= $hasActiveFilter ? 'open' : '' ?>" id="filterCard">
+            <div class="filter-head-row">
+                <h3>Filter &amp; Refine</h3>
+                <button type="button" class="btn btn-outline btn-sm filter-toggle-btn" id="filterToggleBtn" aria-expanded="<?= $hasActiveFilter ? 'true' : 'false' ?>" aria-controls="filterFormBody">
+                    <?= $hasActiveFilter ? 'Hide filters' : 'Show filters' ?>
+                </button>
+            </div>
+            <div class="filter-form-body" id="filterFormBody">
             <form action="index.php#catalog" method="get">
                 <div class="form-group">
                     <label for="filterQ">Keyword</label>
@@ -276,6 +283,7 @@ require_once __DIR__ . '/../includes/header.php';
                     <a href="index.php#catalog" class="btn btn-outline">Reset</a>
                 </div>
             </form>
+            </div>
         </aside>
 
         <!-- Product Results Grid -->

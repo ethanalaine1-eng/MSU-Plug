@@ -2,13 +2,19 @@
  * MSU Plug — Client-side Enhancements & Validation (CSP strict, zero inline JS)
  */
 document.addEventListener('DOMContentLoaded', () => {
-    // Mobile navigation toggle
+    // Mobile navigation toggle & outside-tap dismissal
     const navToggle = document.getElementById('navToggle');
     const mainNav = document.getElementById('mainNav');
     if (navToggle && mainNav) {
-        navToggle.addEventListener('click', () => {
+        navToggle.addEventListener('click', (e) => {
+            e.stopPropagation();
             const isOpen = mainNav.classList.toggle('open');
             navToggle.setAttribute('aria-expanded', String(isOpen));
+        });
+        mainNav.addEventListener('click', (e) => e.stopPropagation());
+        document.addEventListener('click', () => {
+            mainNav.classList.remove('open');
+            navToggle.setAttribute('aria-expanded', 'false');
         });
     }
 
@@ -36,6 +42,18 @@ document.addEventListener('DOMContentLoaded', () => {
         const dismissBtn = target.closest('[data-dismiss-alert]');
         if (dismissBtn) {
             dismissBtn.parentElement?.remove();
+            return;
+        }
+
+        // Mobile catalog filter toggle
+        const filterToggleBtn = target.closest('#filterToggleBtn');
+        if (filterToggleBtn) {
+            const filterCard = document.getElementById('filterCard');
+            if (filterCard) {
+                const isOpen = filterCard.classList.toggle('open');
+                filterToggleBtn.setAttribute('aria-expanded', String(isOpen));
+                filterToggleBtn.textContent = isOpen ? 'Hide filters' : 'Show filters';
+            }
             return;
         }
 

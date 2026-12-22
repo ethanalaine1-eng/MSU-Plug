@@ -28,7 +28,7 @@ $pageTitle = isset($pageTitle) && $pageTitle !== ''
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title><?= e($pageTitle) ?></title>
     <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg">
     <link rel="icon" type="image/png" sizes="64x64" href="assets/img/favicon.png">
@@ -83,6 +83,10 @@ $pageTitle = isset($pageTitle) && $pageTitle !== ''
                     <?php endif; ?>
                 </a>
             <?php endif; ?>
+            <form action="index.php#catalog" method="get" class="mobile-nav-search" role="search">
+                <input type="search" name="q" value="<?= e($_GET['q'] ?? '') ?>" placeholder="Search textbooks, laptops..." aria-label="Search marketplace listings">
+                <button type="submit" class="btn btn-primary btn-sm">Search</button>
+            </form>
         </nav>
 
         <form action="index.php#catalog" method="get" class="header-search" role="search">

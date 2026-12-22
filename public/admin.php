@@ -420,9 +420,10 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
 
     <?php elseif ($tab === 'categories'): ?>
-        <div class="market-layout" style="grid-template-columns: 1.2fr 0.8fr;">
+        <div class="market-layout admin-cat-layout">
             <div class="card">
                 <h2 style="margin-top:0; font-size:1.15rem;">Marketplace Categories</h2>
+                <div class="table-wrap">
                 <table class="data-table">
                     <thead>
                         <tr><th>Category</th><th>Description</th></tr>
@@ -436,6 +437,7 @@ require_once __DIR__ . '/../includes/header.php';
                         <?php endforeach; ?>
                     </tbody>
                 </table>
+                </div>
             </div>
             <div class="card">
                 <h2 style="margin-top:0; font-size:1.15rem;">Add New Category</h2>
