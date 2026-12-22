@@ -28,6 +28,7 @@ declare(strict_types=1);
                 <li><a href="listing_form.php">Sell an Item</a></li>
                 <li><a href="messages.php">Messages &amp; Enquiries</a></li>
                 <li><a href="safety.php">Campus Safety Guide</a></li>
+                <li><button type="button" class="footer-install-link" data-install-app>Install MSU Plug App</button></li>
             </ul>
         </div>
         <div>
@@ -115,7 +116,7 @@ declare(strict_types=1);
         <strong>Install MSU Plug App</strong>
         <span>Quick access from your home screen</span>
     </div>
-    <button type="button" class="btn btn-primary btn-sm install-popup-cta" id="installAppBtn">Install</button>
+    <button type="button" class="btn btn-primary btn-sm install-popup-cta" id="installAppBtn" data-install-app>Install</button>
     <button type="button" class="install-popup-close" id="dismissInstallBtn" title="Dismiss" aria-label="Dismiss install prompt">&times;</button>
 </div>
 
@@ -148,6 +149,6 @@ declare(strict_types=1);
     </div>
 </div>
 
-<script src="assets/js/app.js"></script>
+<script src="assets/js/app.js?v=<?= (int)@filemtime(__DIR__ . '/../public/assets/js/app.js') ?>"></script>
 </body>
 </html>

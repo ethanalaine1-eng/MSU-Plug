@@ -2484,8 +2484,20 @@ img {
     grid-template-columns: 1.2fr 0.8fr;
 }
 
-.mobile-nav-search {
-    display: none;
+.footer-install-link {
+    background: transparent;
+    border: none;
+    padding: 0;
+    color: #b9d4c6;
+    font: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
+    text-align: left;
+}
+
+.footer-install-link:hover {
+    text-decoration: underline;
+    color: #ffffff;
 }
 
 .filter-head-row {
@@ -2507,26 +2519,6 @@ img {
 @media (max-width: 980px) {
     .admin-cat-layout {
         grid-template-columns: 1fr;
-    }
-
-    .mobile-nav-search {
-        display: flex;
-        gap: 0.45rem;
-        margin-top: 0.5rem;
-        padding-top: 0.6rem;
-        border-top: 1px solid var(--border);
-    }
-
-    .mobile-nav-search input {
-        flex: 1;
-        min-width: 0;
-        border: 1px solid var(--border);
-        border-radius: var(--radius-sm);
-        padding: 0.5rem 0.75rem;
-        font-family: inherit;
-        font-size: 16px;
-        background: var(--surface-soft);
-        color: var(--text);
     }
 
     .filter-toggle-btn {

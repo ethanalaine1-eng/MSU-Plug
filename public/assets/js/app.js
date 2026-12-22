@@ -757,10 +757,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const installBanner = document.getElementById('installBanner');
-    const installBtn = document.getElementById('installAppBtn');
     const dismissInstallBtn = document.getElementById('dismissInstallBtn');
     const installModal = document.getElementById('installAppModal');
-    const installDismissKey = 'msm_install_dismissed';
+    const installDismissKey = 'msu_plug_install_dismissed_v2';
     let deferredInstallPrompt = null;
 
     const isStandaloneApp = window.matchMedia('(display-mode: standalone)').matches
@@ -792,7 +791,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!isStandaloneApp && !isInstallDismissed()) {
                 installBanner.hidden = false;
             }
-        }, 1200);
+        }, 250);
     }
 
     window.addEventListener('beforeinstallprompt', (e) => {
@@ -813,8 +812,8 @@ document.addEventListener('DOMContentLoaded', () => {
         dismissInstallBtn.addEventListener('click', () => dismissInstallBanner(true));
     }
 
-    if (installBtn) {
-        installBtn.addEventListener('click', async () => {
+    document.querySelectorAll('[data-install-app]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
             if (deferredInstallPrompt) {
                 deferredInstallPrompt.prompt();
                 try {
@@ -830,5 +829,5 @@ document.addEventListener('DOMContentLoaded', () => {
                 installModal.classList.add('open');
             }
         });
-    }
+    });
 });
