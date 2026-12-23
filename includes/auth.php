@@ -8,6 +8,9 @@ declare(strict_types=1);
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/crypto.php';
 
+const REMEMBER_COOKIE_NAME = 'msu_plug_remember';
+const REMEMBER_TTL_DAYS = 30;
+
 function send_security_headers(): void
 {
     if (PHP_SAPI === 'cli' || headers_sent()) {
@@ -78,13 +81,13 @@ function start_app_session(): void
         ]);
         session_start();
 
-        // Enforce 2-hour idle timeout, UA binding, and 15-minute session ID rotation
+        // Enforce 24-hour session idle timeout, UA binding, and 15-minute session ID rotation
         $now = time();
         $uaHash = hash('sha256', (string)($_SERVER['HTTP_USER_AGENT'] ?? ''));
         if (isset($_SESSION['ua_hash']) && !hash_equals((string)$_SESSION['ua_hash'], $uaHash)) {
             $_SESSION = [];
             session_regenerate_id(true);
-        } elseif (isset($_SESSION['last_activity']) && ($now - (int)$_SESSION['last_activity']) > 7200) {
+        } elseif (isset($_SESSION['last_activity']) && ($now - (int)$_SESSION['last_activity']) > 86400) {
             $_SESSION = [];
             session_regenerate_id(true);
         } elseif (isset($_SESSION['last_regen']) && ($now - (int)$_SESSION['last_regen']) > 900) {
@@ -122,29 +125,142 @@ function sanitize_local_redirect(?string $target, string $fallback = 'index.php'
     return isset($parts['query']) ? ($path . '?' . $parts['query']) : $path;
 }
 
+function set_remember_cookie(string $rawToken, int $expiresTs): void
+{
+    $_COOKIE[REMEMBER_COOKIE_NAME] = $rawToken;
+    if (PHP_SAPI === 'cli' || headers_sent()) {
+        return;
+    }
+    setcookie(REMEMBER_COOKIE_NAME, $rawToken, [
+        'expires'  => $expiresTs,
+        'path'     => '/',
+        'secure'   => is_https_request(),
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+}
+
+function clear_remember_cookie(): void
+{
+    unset($_COOKIE[REMEMBER_COOKIE_NAME]);
+    if (PHP_SAPI === 'cli' || headers_sent()) {
+        return;
+    }
+    setcookie(REMEMBER_COOKIE_NAME, '', [
+        'expires'  => time() - 42000,
+        'path'     => '/',
+        'secure'   => is_https_request(),
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+}
+
+/**
+ * Generates a 30-day Remember Me token, stores its SHA-256 hash in the DB, and sends an HttpOnly cookie.
+ */
+function issue_remember_token(PDO $pdo, int $userId, int $days = REMEMBER_TTL_DAYS): string
+{
+    $rawToken = bin2hex(random_bytes(32));
+    $tokenHash = hash('sha256', $rawToken);
+    $now = time();
+    $expiresTs = $now + ($days * 86400);
+    $expiresAt = gmdate('Y-m-d H:i:s', $expiresTs);
+
+    $pdo->prepare('DELETE FROM remember_tokens WHERE expires_at <= ?')->execute([gmdate('Y-m-d H:i:s', $now)]);
+    $pdo->prepare('INSERT INTO remember_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)')
+        ->execute([$userId, $tokenHash, $expiresAt]);
+
+    set_remember_cookie($rawToken, $expiresTs);
+    return $rawToken;
+}
+
+/**
+ * Looks up a valid Remember Me token cookie, restores a fresh PHP session, and returns the user row.
+ */
+function restore_user_from_remember_token(PDO $pdo, ?string $rawToken = null): ?array
+{
+    $rawToken = trim((string)($rawToken ?? $_COOKIE[REMEMBER_COOKIE_NAME] ?? ''));
+    if (!preg_match('/^[a-f0-9]{64}$/i', $rawToken)) {
+        return null;
+    }
+
+    $tokenHash = hash('sha256', strtolower($rawToken));
+    $stmt = $pdo->prepare(
+        'SELECT rt.token_id, rt.expires_at,
+                u.user_id, u.full_name, u.email, u.phone, u.role, u.status, u.campus_location, u.bio, u.is_verified, u.created_at
+         FROM remember_tokens rt
+         JOIN users u ON rt.user_id = u.user_id
+         WHERE rt.token_hash = ? LIMIT 1'
+    );
+    $stmt->execute([$tokenHash]);
+    $row = $stmt->fetch();
+
+    if (!$row) {
+        clear_remember_cookie();
+        return null;
+    }
+
+    $expiresTs = strtotime((string)$row['expires_at'] . ' UTC');
+    if ($expiresTs === false || $expiresTs <= time() || $row['status'] !== 'active') {
+        $pdo->prepare('DELETE FROM remember_tokens WHERE token_id = ?')->execute([(int)$row['token_id']]);
+        clear_remember_cookie();
+        return null;
+    }
+
+    // Extend sliding 30-day expiry in DB + cookie and start a fresh PHP session
+    $newExpiresTs = time() + (REMEMBER_TTL_DAYS * 86400);
+    $pdo->prepare('UPDATE remember_tokens SET expires_at = ? WHERE token_id = ?')
+        ->execute([gmdate('Y-m-d H:i:s', $newExpiresTs), (int)$row['token_id']]);
+    set_remember_cookie($rawToken, $newExpiresTs);
+
+    unset($row['token_id'], $row['expires_at']);
+    login_user($row);
+    return $row;
+}
+
+function revoke_remember_token(PDO $pdo, ?string $rawToken = null): void
+{
+    $rawToken = trim((string)($rawToken ?? $_COOKIE[REMEMBER_COOKIE_NAME] ?? ''));
+    if (preg_match('/^[a-f0-9]{64}$/i', $rawToken)) {
+        $tokenHash = hash('sha256', strtolower($rawToken));
+        $pdo->prepare('DELETE FROM remember_tokens WHERE token_hash = ?')->execute([$tokenHash]);
+    }
+    clear_remember_cookie();
+}
+
+function revoke_all_user_remember_tokens(PDO $pdo, int $userId): void
+{
+    $pdo->prepare('DELETE FROM remember_tokens WHERE user_id = ?')->execute([$userId]);
+}
+
 function current_user(): ?array
 {
     start_app_session();
-    if (empty($_SESSION['user_id'])) {
-        return null;
-    }
+    $pdo = get_db();
 
     static $cached = null;
-    if ($cached !== null && (int)$cached['user_id'] === (int)$_SESSION['user_id']) {
-        return $cached;
-    }
+    if (empty($_SESSION['user_id'])) {
+        $restored = restore_user_from_remember_token($pdo);
+        if (!$restored) {
+            return null;
+        }
+        $user = $restored;
+    } else {
+        if ($cached !== null && (int)$cached['user_id'] === (int)$_SESSION['user_id']) {
+            return $cached;
+        }
 
-    $pdo = get_db();
-    $stmt = $pdo->prepare(
-        'SELECT user_id, full_name, email, phone, role, status, campus_location, bio, is_verified, created_at
-         FROM users WHERE user_id = ? LIMIT 1'
-    );
-    $stmt->execute([(int)$_SESSION['user_id']]);
-    $user = $stmt->fetch();
+        $stmt = $pdo->prepare(
+            'SELECT user_id, full_name, email, phone, role, status, campus_location, bio, is_verified, created_at
+             FROM users WHERE user_id = ? LIMIT 1'
+        );
+        $stmt->execute([(int)$_SESSION['user_id']]);
+        $user = $stmt->fetch();
 
-    if (!$user || $user['status'] !== 'active') {
-        unset($_SESSION['user_id']);
-        return null;
+        if (!$user || $user['status'] !== 'active') {
+            unset($_SESSION['user_id']);
+            return null;
+        }
     }
 
     $user['full_name'] = pii_decrypt($user['full_name']);
@@ -158,7 +274,9 @@ function current_user(): ?array
 function login_user(array $user): void
 {
     start_app_session();
-    session_regenerate_id(true);
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_regenerate_id(true);
+    }
     $_SESSION['user_id'] = (int)$user['user_id'];
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
     $_SESSION['last_activity'] = time();
@@ -169,12 +287,15 @@ function login_user(array $user): void
 function logout_user(): void
 {
     start_app_session();
+    revoke_remember_token(get_db());
     $_SESSION = [];
     if (ini_get('session.use_cookies')) {
         $params = session_get_cookie_params();
         setcookie(session_name(), '', time() - 42000, $params['path'], $params['domain'], $params['secure'], $params['httponly']);
     }
-    session_destroy();
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_destroy();
+    }
 }
 
 function csrf_token(): string

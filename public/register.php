@@ -99,6 +99,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $newUser = $userStmt->fetch();
 
         login_user($newUser);
+        issue_remember_token($pdo, $newId);
         set_flash('success', 'Account created! Welcome to MSU Plug.');
         redirect_to($form['role'] === 'seller' ? 'dashboard.php' : 'index.php');
     }

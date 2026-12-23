@@ -47,6 +47,20 @@ function get_db(): PDO
             seed_database($pdo);
         }
 
+        // Ensure remember_tokens exists on already-deployed InfinityFree/MySQL databases
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS remember_tokens (
+                token_id INT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL,
+                token_hash VARCHAR(64) NOT NULL UNIQUE,
+                expires_at DATETIME NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                CONSTRAINT fk_remember_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+                INDEX idx_remember_user (user_id),
+                INDEX idx_remember_expires (expires_at)
+            ) ENGINE=InnoDB"
+        );
+
         return $pdo;
     }
 
@@ -164,6 +178,16 @@ function get_db(): PDO
                 sort_order INTEGER NOT NULL DEFAULT 0,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE
+            )"
+        );
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS remember_tokens (
+                token_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                token_hash TEXT NOT NULL UNIQUE,
+                expires_at DATETIME NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
             )"
         );
     }

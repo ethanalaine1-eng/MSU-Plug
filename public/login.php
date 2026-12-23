@@ -55,6 +55,9 @@ if ($pdo instanceof PDO && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 clear_login_rate_limit($pdo, $emailVal, $clientIp);
                 login_user($user);
+                if (!empty($_POST['remember_me'])) {
+                    issue_remember_token($pdo, (int)$user['user_id']);
+                }
                 set_flash('success', 'Welcome back, ' . pii_decrypt($user['full_name']) . '!');
 
                 $safeNext = sanitize_local_redirect($next, '');
@@ -98,6 +101,11 @@ require_once __DIR__ . '/../includes/header.php';
             <div class="form-group">
                 <label for="loginPassword">Password</label>
                 <input type="password" id="loginPassword" name="password" class="form-control" required placeholder="Enter your password">
+            </div>
+
+            <div class="form-group" style="display:flex; align-items:center; gap:0.5rem;">
+                <input type="checkbox" id="rememberMe" name="remember_me" value="1" checked style="width:16px; height:16px; accent-color:var(--primary);">
+                <label for="rememberMe" style="margin:0; font-weight:500; cursor:pointer;">Keep me signed in for 30 days</label>
             </div>
 
             <button type="submit" class="btn btn-primary" style="width:100%;">Log In</button>

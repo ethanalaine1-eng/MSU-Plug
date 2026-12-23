@@ -345,5 +345,20 @@ if ($origFwd === null) {
     $_SERVER['HTTP_X_FORWARDED_PROTO'] = $origFwd;
 }
 
+// Remember Me Token Tests (persistent login across app closes)
+$rawRemember = issue_remember_token($pdo, $mpBuyerId, 30);
+assert_true(preg_match('/^[a-f0-9]{64}$/', $rawRemember) === 1, 'Auth: issue_remember_token generates 64-char hex token');
+$storedHash = $pdo->query("SELECT token_hash FROM remember_tokens WHERE user_id = {$mpBuyerId} ORDER BY token_id DESC LIMIT 1")->fetchColumn();
+assert_true($storedHash === hash('sha256', $rawRemember), 'Auth: Remember Me token stored as SHA-256 hash in remember_tokens');
+
+$_SESSION = [];
+$restoredUser = restore_user_from_remember_token($pdo, $rawRemember);
+assert_true($restoredUser !== null && (int)$restoredUser['user_id'] === $mpBuyerId && (int)($_SESSION['user_id'] ?? 0) === $mpBuyerId, 'Auth: Remember Me cookie restores session when $_SESSION is empty');
+
+revoke_remember_token($pdo, $rawRemember);
+$_SESSION = [];
+$afterRevoke = restore_user_from_remember_token($pdo, $rawRemember);
+assert_true($afterRevoke === null, 'Auth: Logout revokes Remember Me token and prevents reuse');
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed > 0 ? 1 : 0);

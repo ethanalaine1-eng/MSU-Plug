@@ -4,7 +4,7 @@
 let msuDeferredInstallPrompt = null;
 
 if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js').catch(() => undefined);
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => undefined);
 }
 
 window.addEventListener('beforeinstallprompt', (e) => {
@@ -763,15 +763,16 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 15000);
     }
 
-    // PWA Dismissible Install App Pop-up (native install prompt on supported browsers)
+    // PWA Dismissible Install App Pop-up (native install prompt on supported browsers + mobile fallback)
     const installBanner = document.getElementById('installBanner');
     const dismissInstallBtn = document.getElementById('dismissInstallBtn');
     const installModal = document.getElementById('installAppModal');
-    const installDismissKey = 'msu_plug_install_dismissed_v2';
+    const installDismissKey = 'msu_plug_install_dismissed_v3';
 
     const isStandaloneApp = window.matchMedia('(display-mode: standalone)').matches
         || window.navigator.standalone === true;
-    const isIosSafari = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+    const isMobileDevice = window.matchMedia('(pointer: coarse)').matches
+        || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 
     const isInstallDismissed = () => {
         try {
@@ -796,12 +797,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const showInstallBannerIfEligible = () => {
         if (!installBanner || isStandaloneApp || isInstallDismissed()) return;
-        if (msuDeferredInstallPrompt || isIosSafari) {
+        if (msuDeferredInstallPrompt || isMobileDevice) {
             installBanner.hidden = false;
         }
     };
 
     showInstallBannerIfEligible();
+    window.setTimeout(showInstallBannerIfEligible, 1000);
     window.addEventListener('msu-install-ready', showInstallBannerIfEligible);
 
     window.addEventListener('appinstalled', () => {
@@ -827,6 +829,14 @@ document.addEventListener('DOMContentLoaded', () => {
                     }
                 } catch (_) {
                     // Ignore cancelled prompt errors
+                }
+            } else if (installBanner && !installBanner.hidden && isMobileDevice) {
+                const sub = installBanner.querySelector('.install-popup-copy span');
+                if (sub) {
+                    const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+                    sub.textContent = isIos
+                        ? 'Tap Share (↑) at the bottom, then "Add to Home Screen"'
+                        : 'Tap browser menu (⋮) → "Install app" or "Add to Home screen"';
                 }
             } else if (installModal) {
                 installModal.classList.add('open');

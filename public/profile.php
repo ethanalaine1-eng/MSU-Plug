@@ -83,6 +83,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 clear_login_rate_limit($pdo, '__action:pwchange_' . $userId, $clientIp);
                 $pdo->prepare('UPDATE users SET password_hash = ? WHERE user_id = ?')
                     ->execute([password_hash($newPwd, PASSWORD_DEFAULT), $userId]);
+                revoke_all_user_remember_tokens($pdo, $userId);
+                issue_remember_token($pdo, $userId);
                 session_regenerate_id(true);
                 $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
                 set_flash('success', 'Your password has been updated.');
