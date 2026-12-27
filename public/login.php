@@ -8,6 +8,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/helpers.php';
+require_once __DIR__ . '/../includes/mailer.php';
 
 $pdo = null;
 $error = '';
@@ -48,6 +49,23 @@ if ($pdo instanceof PDO && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $error = 'Invalid email or password.';
             } elseif ($user['status'] !== 'active') {
                 $error = 'Your account has been suspended. Please contact the marketplace administrator.';
+            } elseif ((int)($user['email_verified'] ?? 1) === 0) {
+                clear_login_rate_limit($pdo, $emailVal, $clientIp);
+                $res = create_and_send_email_verification(
+                    $pdo,
+                    (int)$user['user_id'],
+                    pii_decrypt($user['email']),
+                    pii_decrypt($user['full_name'])
+                );
+                $_SESSION['pending_verify_user_id'] = (int)$user['user_id'];
+                $_SESSION['pending_verify_next'] = $next;
+                if (!empty($res['sim_code'])) {
+                    $_SESSION['sim_verify_code'] = $res['sim_code'];
+                } else {
+                    unset($_SESSION['sim_verify_code']);
+                }
+                set_flash('warning', 'Please verify your email address with the 6-digit code we sent before logging in.');
+                redirect_to('verify_email.php');
             } else {
                 if (password_needs_rehash($user['password_hash'], PASSWORD_DEFAULT)) {
                     $pdo->prepare('UPDATE users SET password_hash = ? WHERE user_id = ?')

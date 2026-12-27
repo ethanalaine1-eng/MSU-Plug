@@ -187,7 +187,7 @@ function restore_user_from_remember_token(PDO $pdo, ?string $rawToken = null): ?
     $tokenHash = hash('sha256', strtolower($rawToken));
     $stmt = $pdo->prepare(
         'SELECT rt.token_id, rt.expires_at,
-                u.user_id, u.full_name, u.email, u.phone, u.role, u.status, u.campus_location, u.bio, u.is_verified, u.created_at
+                u.user_id, u.full_name, u.email, u.phone, u.role, u.status, u.campus_location, u.bio, u.is_verified, u.email_verified, u.created_at
          FROM remember_tokens rt
          JOIN users u ON rt.user_id = u.user_id
          WHERE rt.token_hash = ? LIMIT 1'
@@ -201,7 +201,7 @@ function restore_user_from_remember_token(PDO $pdo, ?string $rawToken = null): ?
     }
 
     $expiresTs = strtotime((string)$row['expires_at'] . ' UTC');
-    if ($expiresTs === false || $expiresTs <= time() || $row['status'] !== 'active') {
+    if ($expiresTs === false || $expiresTs <= time() || $row['status'] !== 'active' || (int)($row['email_verified'] ?? 1) !== 1) {
         $pdo->prepare('DELETE FROM remember_tokens WHERE token_id = ?')->execute([(int)$row['token_id']]);
         clear_remember_cookie();
         return null;
@@ -251,13 +251,13 @@ function current_user(): ?array
         }
 
         $stmt = $pdo->prepare(
-            'SELECT user_id, full_name, email, phone, role, status, campus_location, bio, is_verified, created_at
+            'SELECT user_id, full_name, email, phone, role, status, campus_location, bio, is_verified, email_verified, created_at
              FROM users WHERE user_id = ? LIMIT 1'
         );
         $stmt->execute([(int)$_SESSION['user_id']]);
         $user = $stmt->fetch();
 
-        if (!$user || $user['status'] !== 'active') {
+        if (!$user || $user['status'] !== 'active' || (int)($user['email_verified'] ?? 1) !== 1) {
             unset($_SESSION['user_id']);
             return null;
         }

@@ -68,6 +68,22 @@ function get_db(): PDO
         if (!$pdo->query("SHOW COLUMNS FROM orders LIKE 'meetup_code'")->fetch()) {
             $pdo->exec("ALTER TABLE orders ADD COLUMN meetup_code VARCHAR(12) NULL AFTER payment_method");
         }
+        if (!$pdo->query("SHOW COLUMNS FROM users LIKE 'email_verified'")->fetch()) {
+            $pdo->exec("ALTER TABLE users ADD COLUMN email_verified TINYINT(1) NOT NULL DEFAULT 1 AFTER is_verified");
+            $pdo->exec("ALTER TABLE users MODIFY COLUMN email_verified TINYINT(1) NOT NULL DEFAULT 0");
+        }
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS email_verifications (
+                verification_id INT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL UNIQUE,
+                code_hash VARCHAR(64) NOT NULL,
+                attempts INT NOT NULL DEFAULT 0,
+                expires_at DATETIME NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                CONSTRAINT fk_email_verify_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+                INDEX idx_email_verify_expires (expires_at)
+            ) ENGINE=InnoDB"
+        );
 
         return $pdo;
     }
@@ -193,6 +209,24 @@ function get_db(): PDO
                 token_id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER NOT NULL,
                 token_hash TEXT NOT NULL UNIQUE,
+                expires_at DATETIME NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+            )"
+        );
+
+        // Migrate existing users table so legacy accounts remain verified while new ones start unverified
+        $userCols = $pdo->query('PRAGMA table_info(users)')->fetchAll();
+        $userColNames = array_map(static fn(array $c): string => (string)($c['name'] ?? ''), $userCols);
+        if (!in_array('email_verified', $userColNames, true)) {
+            $pdo->exec("ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1");
+        }
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS email_verifications (
+                verification_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL UNIQUE,
+                code_hash TEXT NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0,
                 expires_at DATETIME NOT NULL,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE

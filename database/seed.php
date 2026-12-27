@@ -40,8 +40,8 @@ function seed_database(PDO $pdo): void
         $adminPasswordHash = '$2y$10$VXplpvB2rOyd8fK6/Q0tr.7shkUfVh4ysNd3c3pKs7Qa5RovyD9vy';
 
         $stmt = $pdo->prepare(
-            'INSERT INTO users (full_name, email, email_hash, username_hash, phone, password_hash, role, status, campus_location, bio, is_verified)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            'INSERT INTO users (full_name, email, email_hash, username_hash, phone, password_hash, role, status, campus_location, bio, is_verified, email_verified)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
         $stmt->execute([
             pii_encrypt($adminName),
@@ -54,6 +54,7 @@ function seed_database(PDO $pdo): void
             'active',
             'Siriba Campus',
             'Primary Platform Administrator',
+            1,
             1,
         ]);
     }

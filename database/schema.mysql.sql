@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS users (
     campus_location VARCHAR(100) DEFAULT 'Siriba Campus',
     bio TEXT NULL,
     is_verified TINYINT(1) NOT NULL DEFAULT 0,
+    email_verified TINYINT(1) NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_users_username_hash (username_hash)
 ) ENGINE=InnoDB;
@@ -173,4 +174,15 @@ CREATE TABLE IF NOT EXISTS remember_tokens (
     CONSTRAINT fk_remember_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
     INDEX idx_remember_user (user_id),
     INDEX idx_remember_expires (expires_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS email_verifications (
+    verification_id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL UNIQUE,
+    code_hash VARCHAR(64) NOT NULL,
+    attempts INT NOT NULL DEFAULT 0,
+    expires_at DATETIME NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_email_verify_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    INDEX idx_email_verify_expires (expires_at)
 ) ENGINE=InnoDB;

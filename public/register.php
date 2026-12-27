@@ -8,6 +8,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/helpers.php';
+require_once __DIR__ . '/../includes/mailer.php';
 
 $pdo = get_db();
 if (current_user()) {
@@ -74,10 +75,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if (empty($errors)) {
-        // New accounts start unverified until reviewed by an administrator; PII is encrypted & hashed at rest
+        // New accounts start unverified until confirmed by email OTP and admin seller review; PII is encrypted & hashed at rest
         $stmt = $pdo->prepare(
-            'INSERT INTO users (full_name, email, email_hash, username_hash, phone, password_hash, role, status, campus_location, bio, is_verified)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            'INSERT INTO users (full_name, email, email_hash, username_hash, phone, password_hash, role, status, campus_location, bio, is_verified, email_verified)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
         $stmt->execute([
             pii_encrypt($form['full_name']),
@@ -91,17 +92,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $form['campus_location'],
             $form['bio'],
             0,
+            0,
         ]);
 
         $newId = (int)$pdo->lastInsertId();
-        $userStmt = $pdo->prepare('SELECT * FROM users WHERE user_id = ?');
-        $userStmt->execute([$newId]);
-        $newUser = $userStmt->fetch();
+        $mailRes = create_and_send_email_verification($pdo, $newId, strtolower($form['email']), $form['full_name']);
+        $_SESSION['pending_verify_user_id'] = $newId;
+        $_SESSION['pending_verify_next'] = ($form['role'] === 'seller' ? 'dashboard.php' : 'index.php');
+        if (!empty($mailRes['sim_code'])) {
+            $_SESSION['sim_verify_code'] = $mailRes['sim_code'];
+        } else {
+            unset($_SESSION['sim_verify_code']);
+        }
 
-        login_user($newUser);
-        issue_remember_token($pdo, $newId);
-        set_flash('success', 'Account created! Welcome to MSU Plug.');
-        redirect_to($form['role'] === 'seller' ? 'dashboard.php' : 'index.php');
+        if ($mailRes['ok']) {
+            set_flash('info', 'Account created! Enter the 6-digit verification code sent to your email to sign in.');
+        } else {
+            set_flash('warning', 'Account created, but email delivery failed (' . ($mailRes['error'] ?? 'check mail config') . '). Click Resend Code after fixing mail settings.');
+        }
+        redirect_to('verify_email.php');
     }
 }
 

@@ -8,11 +8,13 @@ declare(strict_types=1);
 
 // Force isolated simulation mode during automated unit/integration tests
 define('MPESA_MODE', 'simulation');
+define('MAIL_MODE', 'simulation');
 
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../includes/helpers.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/mpesa.php';
+require_once __DIR__ . '/../includes/mailer.php';
 require_once __DIR__ . '/../database/seed.php';
 
 $passed = 0;
@@ -352,8 +354,28 @@ $storedHash = $pdo->query("SELECT token_hash FROM remember_tokens WHERE user_id 
 assert_true($storedHash === hash('sha256', $rawRemember), 'Auth: Remember Me token stored as SHA-256 hash in remember_tokens');
 
 $_SESSION = [];
+$blockedUnverified = restore_user_from_remember_token($pdo, $rawRemember);
+assert_true($blockedUnverified === null, 'Email Verification: Unverified user cannot restore session via Remember Me');
+
+// Email Verification OTP Tests (6-digit code, wrong-attempt limit, verification)
+$pdo->prepare('DELETE FROM remember_tokens WHERE user_id = ?')->execute([$mpBuyerId]);
+$rawRemember = issue_remember_token($pdo, $mpBuyerId, 30);
+$otpSend = create_and_send_email_verification($pdo, $mpBuyerId, $mpesaBuyerEmail, 'Mpesa Buyer');
+assert_true($otpSend['ok'] === true && preg_match('/^\d{6}$/', (string)$otpSend['sim_code']) === 1, 'Email Verification: Generates 6-digit OTP code in simulation mode');
+
+$wrongOtp = verify_email_code($pdo, $mpBuyerId, '000000');
+if ($otpSend['sim_code'] === '000000') {
+    $wrongOtp = verify_email_code($pdo, $mpBuyerId, '111111');
+}
+assert_true($wrongOtp['ok'] === false, 'Email Verification: Rejects incorrect 6-digit verification code');
+
+$goodOtp = verify_email_code($pdo, $mpBuyerId, (string)$otpSend['sim_code']);
+$nowVerifiedFlag = (int)$pdo->query("SELECT email_verified FROM users WHERE user_id = {$mpBuyerId}")->fetchColumn();
+assert_true($goodOtp['ok'] === true && $nowVerifiedFlag === 1, 'Email Verification: Marks email_verified = 1 after valid 6-digit OTP');
+
+$_SESSION = [];
 $restoredUser = restore_user_from_remember_token($pdo, $rawRemember);
-assert_true($restoredUser !== null && (int)$restoredUser['user_id'] === $mpBuyerId && (int)($_SESSION['user_id'] ?? 0) === $mpBuyerId, 'Auth: Remember Me cookie restores session when $_SESSION is empty');
+assert_true($restoredUser !== null && (int)$restoredUser['user_id'] === $mpBuyerId && (int)($_SESSION['user_id'] ?? 0) === $mpBuyerId, 'Auth: Remember Me cookie restores session for verified user when $_SESSION is empty');
 
 revoke_remember_token($pdo, $rawRemember);
 $_SESSION = [];

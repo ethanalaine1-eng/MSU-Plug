@@ -68,3 +68,15 @@ defined('MPESA_SHORTCODE') || define('MPESA_SHORTCODE', getenv('MSM_MPESA_SHORTC
 defined('MPESA_PASSKEY') || define('MPESA_PASSKEY', getenv('MSM_MPESA_PASSKEY') ?: '');
 defined('MPESA_CALLBACK_URL') || define('MPESA_CALLBACK_URL', getenv('MSM_MPESA_CALLBACK_URL') ?: 'https://your-domain.example/api/mpesa_callback.php');
 defined('MPESA_CALLBACK_SECRET') || define('MPESA_CALLBACK_SECRET', getenv('MSM_MPESA_CALLBACK_SECRET') ?: '');
+
+// Email Verification Mailer settings
+// 'simulation' works locally out-of-the-box; set to 'brevo', 'resend', or 'smtp' (Gmail/SMTP) for live delivery
+defined('MAIL_MODE') || define('MAIL_MODE', getenv('MSM_MAIL_MODE') ?: 'simulation');
+defined('MAIL_FROM_EMAIL') || define('MAIL_FROM_EMAIL', getenv('MSM_MAIL_FROM_EMAIL') ?: 'no-reply@msu-plug.local');
+defined('MAIL_FROM_NAME') || define('MAIL_FROM_NAME', getenv('MSM_MAIL_FROM_NAME') ?: APP_NAME);
+defined('MAIL_API_KEY') || define('MAIL_API_KEY', getenv('MSM_MAIL_API_KEY') ?: '');
+defined('SMTP_HOST') || define('SMTP_HOST', getenv('MSM_SMTP_HOST') ?: 'smtp.gmail.com');
+defined('SMTP_PORT') || define('SMTP_PORT', (int)(getenv('MSM_SMTP_PORT') ?: 465));
+defined('SMTP_USER') || define('SMTP_USER', getenv('MSM_SMTP_USER') ?: '');
+defined('SMTP_PASS') || define('SMTP_PASS', getenv('MSM_SMTP_PASS') ?: '');
+defined('SMTP_ENCRYPTION') || define('SMTP_ENCRYPTION', getenv('MSM_SMTP_ENCRYPTION') ?: 'ssl');
