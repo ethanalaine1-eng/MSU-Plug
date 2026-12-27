@@ -328,7 +328,6 @@ require_once __DIR__ . '/../includes/header.php';
 
                         <?php if ($isSelf): ?>
                             <button type="button" class="btn-pill-outline" disabled>Unverify</button>
-                            <span class="text-muted" style="font-size:0.78rem;">This is you &ndash; you can&rsquo;t suspend or demote yourself.</span>
                         <?php else: ?>
                             <form method="post" action="admin.php" class="inline-form">
                                 <?= csrf_field() ?>
