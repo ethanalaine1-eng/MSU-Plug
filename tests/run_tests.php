@@ -360,5 +360,23 @@ $_SESSION = [];
 $afterRevoke = restore_user_from_remember_token($pdo, $rawRemember);
 assert_true($afterRevoke === null, 'Auth: Logout revokes Remember Me token and prevents reuse');
 
+// Anti-Bypass & Meetup Protection Tests (All 4 Changes)
+assert_true(mask_phone_number('0712 345 678') === '0712 *** 78', 'Privacy: mask_phone_number hides middle digits before payment');
+
+$filteredChat = sanitize_offplatform_contact('Call me on 0720084300 or https://wa.me/254720084300', false);
+assert_true($filteredChat['redacted'] === true && !str_contains($filteredChat['text'], '0720084300') && !str_contains($filteredChat['text'], 'wa.me'), 'Chat Protection: Masks phone numbers and WhatsApp links before a paid order');
+
+$allowedChat = sanitize_offplatform_contact('Meet me, my number is 0712345678', true);
+assert_true($allowedChat['redacted'] === false && str_contains($allowedChat['text'], '0712345678'), 'Chat Protection: Allows contact sharing once an order is paid');
+
+$paidPin = $pdo->query("SELECT meetup_code, payment_method FROM orders WHERE order_id = {$mpOrdId}")->fetch();
+assert_true(preg_match('/^\d{6}$/', (string)($paidPin['meetup_code'] ?? '')) === 1 && $paidPin['payment_method'] === 'mpesa_stk', 'Meetup PIN: Paid M-Pesa order generates 6-digit handover PIN and records payment method');
+
+$trustBeforeCash = seller_trust_score($pdo, $mpAdminId);
+$pdo->prepare('INSERT INTO orders (buyer_id, seller_id, product_id, agreed_price, meetup_location, status, payment_status, payment_method) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    ->execute([$mpBuyerId, $mpAdminId, $mpProdId, 850, 'Siriba Campus', 'completed', 'paid', 'cash_meetup']);
+$trustAfterCash = seller_trust_score($pdo, $mpAdminId);
+assert_true($trustAfterCash === $trustBeforeCash, 'Trust Score: Cash-at-meetup logged orders do not earn M-Pesa verified Trust Score points');
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed > 0 ? 1 : 0);

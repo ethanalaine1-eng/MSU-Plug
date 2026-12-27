@@ -95,6 +95,8 @@ CREATE TABLE IF NOT EXISTS orders (
     notes TEXT NULL,
     status ENUM('pending', 'confirmed', 'completed', 'cancelled') NOT NULL DEFAULT 'pending',
     payment_status ENUM('unpaid', 'pending', 'paid') NOT NULL DEFAULT 'unpaid',
+    payment_method VARCHAR(24) NOT NULL DEFAULT 'unpaid',
+    meetup_code VARCHAR(12) NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_orders_buyer FOREIGN KEY (buyer_id) REFERENCES users(user_id) ON DELETE CASCADE,
     CONSTRAINT fk_orders_seller FOREIGN KEY (seller_id) REFERENCES users(user_id) ON DELETE CASCADE,

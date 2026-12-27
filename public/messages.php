@@ -54,6 +54,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $activeThread) {
         $isBuyer = ((int)$activeThread['buyer_id'] === $userId);
         $receiverId = $isBuyer ? (int)$activeThread['seller_id'] : (int)$activeThread['buyer_id'];
 
+        $allowContacts = has_paid_order_between($pdo, $userId, $receiverId, (int)$activeThread['product_id']);
+        $filtered = sanitize_offplatform_contact($text, $allowContacts);
+        $text = $filtered['text'];
+
         $ins = $pdo->prepare(
             'INSERT INTO messages (inquiry_id, sender_id, receiver_id, product_id, message_text, is_read)
              VALUES (?, ?, ?, ?, ?, 0)'
@@ -63,6 +67,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $activeThread) {
         // If seller replies, mark inquiry as responded
         if (!$isBuyer && $activeThread['inquiry_status'] === 'open') {
             $pdo->prepare("UPDATE inquiries SET status = 'responded' WHERE inquiry_id = ?")->execute([$activeInquiryId]);
+        }
+
+        if ($filtered['redacted']) {
+            set_flash('warning', 'Phone numbers and external links are masked until an order is paid on MSU Plug.');
         }
 
         redirect_to('messages.php?inquiry=' . $activeInquiryId);
@@ -141,6 +149,8 @@ require_once __DIR__ . '/../includes/header.php';
                 <?php if ($activeThread): ?>
                     <?php
                     $otherName = ((int)$activeThread['buyer_id'] === $userId) ? pii_decrypt($activeThread['seller_name']) : pii_decrypt($activeThread['buyer_name']);
+                    $otherId = ((int)$activeThread['buyer_id'] === $userId) ? (int)$activeThread['seller_id'] : (int)$activeThread['buyer_id'];
+                    $threadHasPaidOrder = has_paid_order_between($pdo, $userId, $otherId, (int)$activeThread['product_id']);
                     ?>
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; padding-bottom:0.75rem; border-bottom:1px solid var(--border);">
                         <div class="table-item">
@@ -166,6 +176,12 @@ require_once __DIR__ . '/../includes/header.php';
                             </form>
                         <?php endif; ?>
                     </div>
+
+                    <?php if (!$threadHasPaidOrder): ?>
+                        <div class="safety-box mt-1" style="font-size:0.8rem; padding:0.55rem 0.8rem;">
+                            Keep deals on MSU Plug: phone numbers and external links unlock once an order is paid on-platform.
+                        </div>
+                    <?php endif; ?>
 
                     <div class="chat-box" id="chatBox">
                         <?php foreach ($messages as $m): ?>

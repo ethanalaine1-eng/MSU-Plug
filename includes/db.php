@@ -47,7 +47,7 @@ function get_db(): PDO
             seed_database($pdo);
         }
 
-        // Ensure remember_tokens exists on already-deployed InfinityFree/MySQL databases
+        // Ensure remember_tokens and order anti-bypass columns exist on already-deployed InfinityFree/MySQL databases
         $pdo->exec(
             "CREATE TABLE IF NOT EXISTS remember_tokens (
                 token_id INT AUTO_INCREMENT PRIMARY KEY,
@@ -60,6 +60,12 @@ function get_db(): PDO
                 INDEX idx_remember_expires (expires_at)
             ) ENGINE=InnoDB"
         );
+        if (!$pdo->query("SHOW COLUMNS FROM orders LIKE 'payment_method'")->fetch()) {
+            $pdo->exec("ALTER TABLE orders ADD COLUMN payment_method VARCHAR(24) NOT NULL DEFAULT 'unpaid' AFTER payment_status");
+        }
+        if (!$pdo->query("SHOW COLUMNS FROM orders LIKE 'meetup_code'")->fetch()) {
+            $pdo->exec("ALTER TABLE orders ADD COLUMN meetup_code VARCHAR(12) NULL AFTER payment_method");
+        }
 
         return $pdo;
     }
@@ -158,17 +164,17 @@ function get_db(): PDO
             )"
         );
 
-        // Migrate existing orders table if payment_status column is missing
+        // Migrate existing orders table if payment_status, payment_method, or meetup_code columns are missing
         $cols = $pdo->query('PRAGMA table_info(orders)')->fetchAll();
-        $hasPaymentCol = false;
-        foreach ($cols as $col) {
-            if (($col['name'] ?? '') === 'payment_status') {
-                $hasPaymentCol = true;
-                break;
-            }
-        }
-        if (!$hasPaymentCol) {
+        $colNames = array_map(static fn(array $c): string => (string)($c['name'] ?? ''), $cols);
+        if (!in_array('payment_status', $colNames, true)) {
             $pdo->exec("ALTER TABLE orders ADD COLUMN payment_status TEXT NOT NULL DEFAULT 'unpaid'");
+        }
+        if (!in_array('payment_method', $colNames, true)) {
+            $pdo->exec("ALTER TABLE orders ADD COLUMN payment_method TEXT NOT NULL DEFAULT 'unpaid'");
+        }
+        if (!in_array('meetup_code', $colNames, true)) {
+            $pdo->exec("ALTER TABLE orders ADD COLUMN meetup_code TEXT");
         }
         $pdo->exec(
             "CREATE TABLE IF NOT EXISTS product_images (

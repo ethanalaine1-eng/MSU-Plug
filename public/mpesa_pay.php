@@ -76,6 +76,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         redirect_to('mpesa_pay.php?order_id=' . $orderId);
     }
+
+    if ($action === 'submit_direct_code') {
+        if (!in_array($order['status'], ['pending', 'confirmed'], true)) {
+            set_flash('error', 'Cannot log payment for a cancelled or completed order.');
+            redirect_to('orders.php');
+        }
+        if (($order['payment_status'] ?? 'unpaid') === 'paid') {
+            set_flash('info', 'This order is already paid.');
+            redirect_to('mpesa_pay.php?order_id=' . $orderId);
+        }
+        $payerPhone = trim((string)($_POST['payer_phone'] ?? ''));
+        $mpesaCode = trim((string)($_POST['mpesa_code'] ?? ''));
+        $res = mpesa_submit_direct_code($pdo, $order, $payerPhone, $mpesaCode);
+        set_flash($res['ok'] ? 'success' : 'error', $res['ok'] ? $res['message'] : $res['error']);
+        redirect_to('mpesa_pay.php?order_id=' . $orderId);
+    }
 }
 
 // Fetch latest M-Pesa transaction for this order
@@ -117,14 +133,27 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
     </div>
 
-    <?php if (($order['payment_status'] ?? 'unpaid') === 'paid' && $latestTx): ?>
+    <?php if (($order['payment_status'] ?? 'unpaid') === 'paid' && ($latestTx || ($order['payment_method'] ?? '') === 'cash_meetup')): ?>
         <div class="card" style="border-color:#bbf7d0; background:#f0fdf4;">
-            <div style="display:flex; align-items:center; gap:0.65rem; margin-bottom:0.75rem;">
-                <span class="badge badge-success">Paid via M-Pesa</span>
-                <strong style="color:#15803d;">Receipt: <?= e($latestTx['mpesa_receipt_number']) ?></strong>
+            <div style="display:flex; align-items:center; gap:0.65rem; flex-wrap:wrap; margin-bottom:0.75rem;">
+                <span class="badge badge-success"><?= ($order['payment_method'] ?? '') === 'cash_meetup' ? 'Paid (Cash at Meetup)' : 'Paid via M-Pesa' ?></span>
+                <?php if ($latestTx && !empty($latestTx['mpesa_receipt_number'])): ?>
+                    <strong style="color:#15803d;">Receipt: <?= e($latestTx['mpesa_receipt_number']) ?></strong>
+                <?php endif; ?>
             </div>
-            <p style="margin:0 0 0.75rem; font-size:0.93rem;">
-                Payment of <strong><?= format_kes($latestTx['amount']) ?></strong> from <strong><?= e(mask_mpesa_phone($latestTx['phone_number'])) ?></strong> was confirmed on <?= e($latestTx['updated_at']) ?>.
+            <?php if ($latestTx): ?>
+                <p style="margin:0 0 0.75rem; font-size:0.93rem;">
+                    Payment of <strong><?= format_kes($latestTx['amount']) ?></strong> from <strong><?= e(mask_mpesa_phone($latestTx['phone_number'])) ?></strong> was confirmed on <?= e($latestTx['updated_at']) ?>.
+                </p>
+            <?php endif; ?>
+            <?php if (!empty($order['meetup_code']) && $order['status'] !== 'completed'): ?>
+                <div class="safety-box" style="margin-bottom:0.85rem; background:#ffffff; border-color:#86efac; color:#14532d;">
+                    <strong>Meetup Handover PIN: <code style="font-size:1.1rem; letter-spacing:0.12em;"><?= e($order['meetup_code']) ?></code></strong><br>
+                    <small>Keep this PIN private until you inspect the item at <strong><?= e($order['meetup_location']) ?></strong>, then share it with the seller or tap <strong>Confirm Meetup Happened</strong> in Orders.</small>
+                </div>
+            <?php endif; ?>
+            <p class="text-muted" style="margin:0 0 0.75rem; font-size:0.86rem;">
+                Seller Phone Unlocked: <strong><?= e_pii($order['seller_phone']) ?></strong>
             </p>
             <a href="orders.php" class="btn btn-primary">View Order Details</a>
         </div>
@@ -138,7 +167,7 @@ require_once __DIR__ . '/../includes/header.php';
             <p style="margin:0.65rem 0;">
                 You submitted M-Pesa confirmation code <strong><?= e($latestTx['mpesa_receipt_number']) ?></strong>
                 for <strong><?= format_kes($latestTx['amount']) ?></strong> sent from <strong><?= e(mask_mpesa_phone($latestTx['phone_number'])) ?></strong>
-                to <strong><?= e_pii($order['seller_name']) ?> (<?= e_pii($order['seller_phone']) ?>)</strong>.
+                to <strong><?= e_pii($order['seller_name']) ?> (<?= e(mask_phone_number(pii_decrypt($order['seller_phone']))) ?>)</strong>.
             </p>
             <p class="text-muted" style="margin:0 0 1rem; font-size:0.86rem;">
                 The seller will verify the M-Pesa SMS on their phone and confirm your order from their Orders page.
@@ -199,6 +228,29 @@ require_once __DIR__ . '/../includes/header.php';
                 <button type="submit" class="btn btn-primary" style="width:100%;">
                     Send M-Pesa STK Push (<?= format_kes($order['agreed_price']) ?>)
                 </button>
+            </form>
+        </div>
+
+        <div class="card mt-2">
+            <h2 style="margin-top:0; font-size:1.1rem;">Paid Direct M-Pesa at Meetup? Log Your Code</h2>
+            <p class="text-muted" style="font-size:0.86rem; margin-top:0;">
+                If you sent M-Pesa directly to the seller during inspection, paste your confirmation code below so your order is verified for Trust Score &amp; Seller Reviews.
+            </p>
+            <form method="post" action="mpesa_pay.php?order_id=<?= $orderId ?>">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="submit_direct_code">
+                <input type="hidden" name="order_id" value="<?= $orderId ?>">
+                <div class="price-row">
+                    <div class="form-group">
+                        <label for="directPhone">Your M-Pesa Phone</label>
+                        <input type="tel" id="directPhone" name="payer_phone" class="form-control" value="<?= e($defaultPhone) ?>" required placeholder="0712 345 678">
+                    </div>
+                    <div class="form-group">
+                        <label for="directCode">M-Pesa Code</label>
+                        <input type="text" id="directCode" name="mpesa_code" class="form-control" required maxlength="14" placeholder="e.g. ULK6X76M2T">
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-outline" style="width:100%;">Submit M-Pesa Code for Verification</button>
             </form>
         </div>
     <?php endif; ?>

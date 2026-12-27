@@ -17,7 +17,7 @@ function get_user_notifications(PDO $pdo, int $userId, string $role = 'buyer'): 
     // 1. Order & M-Pesa alerts (buying + selling)
     $ordStmt = $pdo->prepare(
         "SELECT o.order_id, o.buyer_id, o.seller_id, o.product_id, o.status, o.payment_status,
-                o.agreed_price, o.created_at, p.title AS product_title,
+                o.payment_method, o.agreed_price, o.created_at, p.title AS product_title,
                 b.full_name AS buyer_name, s.full_name AS seller_name,
                 r.review_id,
                 (SELECT mt.mpesa_receipt_number FROM mpesa_transactions mt
@@ -31,7 +31,7 @@ function get_user_notifications(PDO $pdo, int $userId, string $role = 'buyer'): 
          WHERE (o.buyer_id = ? OR o.seller_id = ?)
            AND (
                o.status IN ('pending', 'confirmed')
-               OR (o.buyer_id = ? AND o.status = 'completed' AND r.review_id IS NULL)
+               OR (o.buyer_id = ? AND o.status = 'completed' AND o.payment_status = 'paid' AND o.payment_method != 'cash_meetup' AND r.review_id IS NULL)
            )
          ORDER BY o.created_at DESC, o.order_id DESC
          LIMIT 8"
@@ -49,6 +49,7 @@ function get_user_notifications(PDO $pdo, int $userId, string $role = 'buyer'): 
         $buyerFirst = explode(' ', pii_decrypt($row['buyer_name']))[0] ?: 'A buyer';
         $sellerFirst = explode(' ', pii_decrypt($row['seller_name']))[0] ?: 'the seller';
         $payStatus = (string)($row['payment_status'] ?? 'unpaid');
+        $payMethod = (string)($row['payment_method'] ?? 'unpaid');
         $pendingCode = (string)($row['pending_direct_code'] ?? '');
         $timeLabel = time_ago((string)$row['created_at']);
 
@@ -59,6 +60,16 @@ function get_user_notifications(PDO $pdo, int $userId, string $role = 'buyer'): 
                 'type'  => 'order',
                 'title' => "Verify M-Pesa Code (#{$ordCode})",
                 'body'  => "{$buyerFirst} submitted {$pendingCode} for \"{$title}\".",
+                'url'   => 'orders.php?view=selling',
+                'time'  => $timeLabel,
+            ];
+        } elseif ($iAmSeller && $payStatus === 'pending' && $payMethod === 'cash_meetup') {
+            $orderAlertsCount++;
+            $items[] = [
+                'id'    => "ord-cash-{$orderId}",
+                'type'  => 'order',
+                'title' => "Confirm Cash Payment (#{$ordCode})",
+                'body'  => "{$buyerFirst} logged cash paid at meetup for \"{$title}\".",
                 'url'   => 'orders.php?view=selling',
                 'time'  => $timeLabel,
             ];

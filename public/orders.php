@@ -35,8 +35,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $isAdmin = $user['role'] === 'admin';
 
     if ($action === 'leave_review') {
-        if (!$isBuyer || $order['status'] !== 'completed') {
-            set_flash('error', 'Only the buyer of a completed order can leave a review.');
+        $isMpesaVerifiedPaid = ($order['payment_status'] ?? 'unpaid') === 'paid' && ($order['payment_method'] ?? '') !== 'cash_meetup';
+        if (!$isBuyer || $order['status'] !== 'completed' || !$isMpesaVerifiedPaid) {
+            set_flash('error', 'Verified reviews are only unlocked for completed M-Pesa paid orders.');
             redirect_to('orders.php');
         }
         $rating = (int)($_POST['rating'] ?? 0);
@@ -60,13 +61,55 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect_to('orders.php');
     }
 
+    if ($action === 'request_cash_payment') {
+        if (!$isBuyer || !in_array($order['status'], ['pending', 'confirmed'], true) || ($order['payment_status'] ?? 'unpaid') !== 'unpaid') {
+            set_flash('error', 'In-person cash logging is only available on unpaid active orders.');
+            redirect_to('orders.php');
+        }
+        $pdo->prepare("UPDATE orders SET payment_status = 'pending', payment_method = 'cash_meetup' WHERE order_id = ?")
+            ->execute([$orderId]);
+        set_flash('info', 'Cash payment logged for Order #' . $orderId . '. Ask the seller to tap Confirm Cash Received at the meetup.');
+        redirect_to('orders.php');
+    }
+
+    if ($action === 'confirm_cash_payment') {
+        if ((!$isSeller && !$isAdmin) || ($order['payment_status'] ?? 'unpaid') !== 'pending' || ($order['payment_method'] ?? '') !== 'cash_meetup') {
+            set_flash('error', 'Pending in-person cash payment confirmation not found.');
+            redirect_to('orders.php');
+        }
+        $decision = (string)($_POST['decision'] ?? 'approve');
+        if ($decision === 'approve') {
+            $meetupPin = !empty($order['meetup_code'])
+                ? (string)$order['meetup_code']
+                : str_pad((string)random_int(100000, 999999), 6, '0', STR_PAD_LEFT);
+            $pdo->prepare(
+                "UPDATE orders
+                 SET payment_status = 'paid',
+                     payment_method = 'cash_meetup',
+                     meetup_code = COALESCE(meetup_code, ?),
+                     status = CASE WHEN status = 'pending' THEN 'confirmed' ELSE status END
+                 WHERE order_id = ?"
+            )->execute([$meetupPin, $orderId]);
+            set_flash('success', 'Cash payment confirmed for Order #' . $orderId . '.');
+        } else {
+            $pdo->prepare("UPDATE orders SET payment_status = 'unpaid', payment_method = 'unpaid' WHERE order_id = ?")
+                ->execute([$orderId]);
+            set_flash('warning', 'In-person cash claim rejected for Order #' . $orderId . '.');
+        }
+        redirect_to('orders.php');
+    }
+
     if ($action === 'confirm_meetup') {
         if (!$isBuyer || !in_array($order['status'], ['pending', 'confirmed'], true)) {
             set_flash('error', 'Only the buyer on an active order can confirm the meetup.');
             redirect_to('orders.php');
         }
+        if (($order['payment_status'] ?? 'unpaid') !== 'paid') {
+            set_flash('warning', 'Please pay via M-Pesa (or log cash payment) before confirming the meetup.');
+            redirect_to('orders.php');
+        }
         $pdo->prepare("UPDATE orders SET status = 'completed' WHERE order_id = ?")->execute([$orderId]);
-        set_flash('success', 'Meetup confirmed! Order #' . $orderId . ' is completed — you can now rate the seller.');
+        set_flash('success', 'Meetup confirmed! Order #' . $orderId . ' is completed.');
         redirect_to('orders.php');
     }
 
@@ -120,6 +163,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($newStatus === 'cancelled' && $isPaid && !$isAdmin) {
             set_flash('warning', 'Paid orders require administrator assistance to cancel or refund.');
             redirect_to('orders.php');
+        }
+        if ($newStatus === 'completed') {
+            if (!$isPaid) {
+                set_flash('warning', 'Orders cannot be marked Completed while unpaid. Have the buyer pay via M-Pesa or log in-person cash first.');
+                redirect_to('orders.php');
+            }
+            $expectedPin = trim((string)($order['meetup_code'] ?? ''));
+            $submittedPin = trim((string)($_POST['meetup_pin'] ?? ''));
+            if (!$isAdmin && $expectedPin !== '' && !hash_equals($expectedPin, $submittedPin)) {
+                set_flash('error', 'Enter the buyer\'s 6-digit Meetup PIN to mark this order Completed (or ask the buyer to tap Confirm Meetup Happened).');
+                redirect_to('orders.php');
+            }
         }
         $allowed = true;
     } elseif ($isBuyer && $newStatus === 'cancelled' && !$isPaid && in_array($order['status'], ['pending', 'confirmed'], true)) {
@@ -249,20 +304,28 @@ require_once __DIR__ . '/../includes/header.php';
                                     </div>
                                 </td>
                                 <td>
+                                    <?php $paySt = $ord['payment_status'] ?? 'unpaid'; ?>
+                                    <?php $payMethod = $ord['payment_method'] ?? 'unpaid'; ?>
                                     <strong><?= $iAmSeller ? 'Buyer: ' . e_pii($ord['buyer_name']) : 'Seller: ' . e_pii($ord['seller_name']) ?></strong>
-                                    <div class="text-muted" style="font-size:0.78rem;"><?= $iAmSeller ? e_pii($ord['buyer_phone']) : e_pii($ord['seller_phone']) ?></div>
+                                    <?php if ($paySt === 'paid'): ?>
+                                        <div class="text-muted" style="font-size:0.78rem;"><?= $iAmSeller ? e_pii($ord['buyer_phone']) : e_pii($ord['seller_phone']) ?></div>
+                                    <?php else: ?>
+                                        <div class="text-muted" style="font-size:0.76rem;">Phone hidden until paid</div>
+                                    <?php endif; ?>
                                 </td>
                                 <td><?= e($ord['meetup_location']) ?></td>
                                 <td><strong><?= format_kes($ord['agreed_price']) ?></strong></td>
                                 <td>
-                                    <?php $paySt = $ord['payment_status'] ?? 'unpaid'; ?>
                                     <?php if ($paySt === 'paid'): ?>
-                                        <span class="badge badge-success">Paid</span>
+                                        <span class="badge badge-success"><?= $payMethod === 'cash_meetup' ? 'Paid (Cash)' : 'Paid (M-Pesa)' ?></span>
                                         <?php if (!empty($ord['mpesa_receipt'])): ?>
                                             <div class="text-muted" style="font-size:0.74rem;"><?= e($ord['mpesa_receipt']) ?></div>
                                         <?php endif; ?>
+                                        <?php if ($iAmBuyer && !empty($ord['meetup_code']) && $ord['status'] !== 'completed'): ?>
+                                            <div class="text-muted" style="font-size:0.76rem; margin-top:2px;">Meetup PIN: <strong><code><?= e($ord['meetup_code']) ?></code></strong></div>
+                                        <?php endif; ?>
                                     <?php elseif ($paySt === 'pending'): ?>
-                                        <span class="badge badge-warning">M-Pesa Pending</span>
+                                        <span class="badge badge-warning"><?= $payMethod === 'cash_meetup' ? 'Cash Claim Pending' : 'M-Pesa Pending' ?></span>
                                         <?php if (!empty($ord['pending_direct_code'])): ?>
                                             <div class="text-muted" style="font-size:0.74rem;">Code: <strong><?= e($ord['pending_direct_code']) ?></strong></div>
                                         <?php endif; ?>
@@ -283,12 +346,29 @@ require_once __DIR__ . '/../includes/header.php';
                                                 <button type="submit" name="decision" value="reject" class="btn btn-sm btn-danger">Reject Code</button>
                                             </form>
                                         <?php endif; ?>
-                                        <?php if ($iAmBuyer && in_array($ord['status'], ['pending', 'confirmed'], true) && ($ord['payment_status'] ?? 'unpaid') !== 'paid'): ?>
-                                            <a href="mpesa_pay.php?order_id=<?= (int)$ord['order_id'] ?>" class="btn btn-sm btn-accent">
-                                                <?= ($ord['payment_status'] ?? 'unpaid') === 'pending' ? 'Complete M-Pesa' : 'Pay with M-Pesa' ?>
-                                            </a>
+                                        <?php if (($iAmSeller || $user['role'] === 'admin') && $paySt === 'pending' && $payMethod === 'cash_meetup'): ?>
+                                            <form method="post" action="orders.php" style="display:inline-flex; gap:0.35rem; flex-wrap:wrap;">
+                                                <?= csrf_field() ?>
+                                                <input type="hidden" name="action" value="confirm_cash_payment">
+                                                <input type="hidden" name="order_id" value="<?= (int)$ord['order_id'] ?>">
+                                                <button type="submit" name="decision" value="approve" class="btn btn-sm btn-primary">Confirm Cash Received</button>
+                                                <button type="submit" name="decision" value="reject" class="btn btn-sm btn-danger">Reject</button>
+                                            </form>
                                         <?php endif; ?>
-                                        <?php if ($iAmBuyer && in_array($ord['status'], ['pending', 'confirmed'], true)): ?>
+                                        <?php if ($iAmBuyer && in_array($ord['status'], ['pending', 'confirmed'], true) && $paySt !== 'paid'): ?>
+                                            <a href="mpesa_pay.php?order_id=<?= (int)$ord['order_id'] ?>" class="btn btn-sm btn-accent">
+                                                <?= $paySt === 'pending' && $payMethod !== 'cash_meetup' ? 'Complete M-Pesa' : 'Pay with M-Pesa' ?>
+                                            </a>
+                                            <?php if ($paySt === 'unpaid'): ?>
+                                                <form method="post" action="orders.php" style="display:inline;" data-confirm="Log that you paid cash in person at the meetup? Note: Cash deals do not unlock seller Trust Score points or star reviews.">
+                                                    <?= csrf_field() ?>
+                                                    <input type="hidden" name="action" value="request_cash_payment">
+                                                    <input type="hidden" name="order_id" value="<?= (int)$ord['order_id'] ?>">
+                                                    <button type="submit" class="btn btn-sm btn-outline">Paid Cash at Meetup</button>
+                                                </form>
+                                            <?php endif; ?>
+                                        <?php endif; ?>
+                                        <?php if ($iAmBuyer && in_array($ord['status'], ['pending', 'confirmed'], true) && $paySt === 'paid'): ?>
                                             <form method="post" action="orders.php" style="display:inline;">
                                                 <?= csrf_field() ?>
                                                 <input type="hidden" name="action" value="confirm_meetup">
@@ -297,22 +377,27 @@ require_once __DIR__ . '/../includes/header.php';
                                             </form>
                                         <?php endif; ?>
                                         <?php if (in_array($ord['status'], ['pending', 'confirmed'], true)): ?>
-                                            <form method="post" action="orders.php" style="display:inline-flex; gap:0.35rem; flex-wrap:wrap;">
+                                            <form method="post" action="orders.php" style="display:inline-flex; gap:0.35rem; flex-wrap:wrap; align-items:center;">
                                                 <?= csrf_field() ?>
                                                 <input type="hidden" name="action" value="update_status">
                                                 <input type="hidden" name="order_id" value="<?= (int)$ord['order_id'] ?>">
                                                 <?php if ($iAmSeller && $ord['status'] === 'pending'): ?>
-                                                    <button type="submit" name="status" value="confirmed" class="btn btn-sm btn-primary">Confirm</button>
+                                                    <button type="submit" name="status" value="confirmed" class="btn btn-sm btn-outline">Confirm Slot</button>
                                                 <?php endif; ?>
-                                                <?php if ($iAmSeller): ?>
-                                                    <button type="submit" name="status" value="completed" class="btn btn-sm btn-outline">Mark Completed</button>
+                                                <?php if ($iAmSeller && $paySt === 'paid'): ?>
+                                                    <?php if (!empty($ord['meetup_code'])): ?>
+                                                        <input type="text" name="meetup_pin" maxlength="6" pattern="[0-9]{6}" class="form-control" placeholder="Buyer PIN" style="width:92px; padding:0.28rem 0.45rem; font-size:0.8rem;">
+                                                    <?php endif; ?>
+                                                    <button type="submit" name="status" value="completed" class="btn btn-sm btn-outline">Verify &amp; Complete</button>
                                                 <?php endif; ?>
-                                                <?php if (($ord['payment_status'] ?? 'unpaid') !== 'paid' || $user['role'] === 'admin'): ?>
+                                                <?php if ($paySt !== 'paid' || $user['role'] === 'admin'): ?>
                                                     <button type="submit" name="status" value="cancelled" class="btn btn-sm btn-danger">Cancel</button>
                                                 <?php endif; ?>
                                             </form>
                                         <?php elseif ($ord['status'] === 'completed' && $iAmBuyer): ?>
-                                            <?php if (!empty($ord['review_id'])): ?>
+                                            <?php if ($payMethod === 'cash_meetup'): ?>
+                                                <span class="badge badge-neutral" title="Reviews require verified M-Pesa payment">Cash Logged (No Review)</span>
+                                            <?php elseif (!empty($ord['review_id'])): ?>
                                                 <span class="verified-badge">&#9733; Rated <?= (int)$ord['review_rating'] ?>/5</span>
                                             <?php else: ?>
                                                 <button type="button" class="btn btn-sm btn-outline" data-open-modal="reviewModal<?= (int)$ord['order_id'] ?>">

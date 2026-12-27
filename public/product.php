@@ -53,6 +53,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect_to('product.php?id=' . $productId);
         }
 
+        $allowContacts = has_paid_order_between($pdo, (int)$buyer['user_id'], (int)$product['seller_id'], $productId);
+        $filtered = sanitize_offplatform_contact($msgText, $allowContacts);
+        $msgText = $filtered['text'];
+
         $pdo->beginTransaction();
         try {
             // Check if buyer already has an open/responded inquiry for this product
@@ -73,7 +77,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $msgIns->execute([$inquiryId, (int)$buyer['user_id'], (int)$product['seller_id'], $productId, $msgText]);
 
             $pdo->commit();
-            set_flash('success', 'Your enquiry has been sent to ' . pii_decrypt($product['seller_name']) . '. Check Messages for replies.');
+            if ($filtered['redacted']) {
+                set_flash('warning', 'Enquiry sent! Phone numbers and external links are hidden in chat until an order is paid on MSU Plug.');
+            } else {
+                set_flash('success', 'Your enquiry has been sent to ' . pii_decrypt($product['seller_name']) . '. Check Messages for replies.');
+            }
             redirect_to('messages.php?inquiry=' . $inquiryId);
         } catch (Throwable $e) {
             $pdo->rollBack();
@@ -175,9 +183,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'confirm_meetup') {
         $buyer = require_login();
         $ordId = (int)($_POST['order_id'] ?? 0);
-        $chk = $pdo->prepare("SELECT order_id FROM orders WHERE order_id = ? AND buyer_id = ? AND product_id = ? AND status IN ('pending', 'confirmed') LIMIT 1");
+        $chk = $pdo->prepare("SELECT order_id, payment_status FROM orders WHERE order_id = ? AND buyer_id = ? AND product_id = ? AND status IN ('pending', 'confirmed') LIMIT 1");
         $chk->execute([$ordId, (int)$buyer['user_id'], $productId]);
-        if ($chk->fetchColumn()) {
+        $ordRow = $chk->fetch();
+        if ($ordRow) {
+            if (($ordRow['payment_status'] ?? 'unpaid') !== 'paid') {
+                set_flash('warning', 'Complete M-Pesa payment (or log in-person cash in Orders) before confirming the meetup.');
+                redirect_to('mpesa_pay.php?order_id=' . $ordId);
+            }
             $pdo->prepare("UPDATE orders SET status = 'completed' WHERE order_id = ?")->execute([$ordId]);
             set_flash('success', 'Meetup confirmed! You can now rate the seller from your Orders page.');
         }
@@ -319,21 +332,29 @@ require_once __DIR__ . '/../includes/header.php';
                     <div class="alert alert-info">This item has already been marked as <strong>Sold</strong>.</div>
                 <?php elseif ($user): ?>
                     <?php if ($buyerActiveOrder): ?>
+                        <?php $activeOrdPaid = ($buyerActiveOrder['payment_status'] ?? 'unpaid') === 'paid'; ?>
                         <div class="safety-box mb-2" style="background:var(--primary-light); border-color:#b7d7c7; color:var(--text);">
                             <strong>Active Order #ORD-<?= str_pad((string)$buyerActiveOrder['order_id'], 4, '0', STR_PAD_LEFT) ?></strong>
                             <div class="text-muted" style="font-size:0.83rem; margin:0.2rem 0 0.6rem;">
                                 Meetup: <strong><?= e($buyerActiveOrder['meetup_location']) ?></strong> &bull;
                                 Payment: <strong><?= e(ucfirst($buyerActiveOrder['payment_status'] ?? 'unpaid')) ?></strong>
-                            </div>
-                            <form method="post" action="product.php?id=<?= (int)$product['product_id'] ?>" style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-                                <?= csrf_field() ?>
-                                <input type="hidden" name="action" value="confirm_meetup">
-                                <input type="hidden" name="order_id" value="<?= (int)$buyerActiveOrder['order_id'] ?>">
-                                <button type="submit" class="btn btn-sm btn-primary">&#10003; Confirm meetup happened</button>
-                                <?php if (($buyerActiveOrder['payment_status'] ?? 'unpaid') !== 'paid'): ?>
-                                    <a href="mpesa_pay.php?order_id=<?= (int)$buyerActiveOrder['order_id'] ?>" class="btn btn-sm btn-accent">Pay with M-Pesa</a>
+                                <?php if ($activeOrdPaid && !empty($buyerActiveOrder['meetup_code'])): ?>
+                                    &bull; Meetup PIN: <strong><code><?= e($buyerActiveOrder['meetup_code']) ?></code></strong>
                                 <?php endif; ?>
-                            </form>
+                            </div>
+                            <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                                <?php if ($activeOrdPaid): ?>
+                                    <form method="post" action="product.php?id=<?= (int)$product['product_id'] ?>" style="display:inline;">
+                                        <?= csrf_field() ?>
+                                        <input type="hidden" name="action" value="confirm_meetup">
+                                        <input type="hidden" name="order_id" value="<?= (int)$buyerActiveOrder['order_id'] ?>">
+                                        <button type="submit" class="btn btn-sm btn-primary">&#10003; Confirm meetup happened</button>
+                                    </form>
+                                <?php else: ?>
+                                    <a href="mpesa_pay.php?order_id=<?= (int)$buyerActiveOrder['order_id'] ?>" class="btn btn-sm btn-accent">Pay with M-Pesa</a>
+                                    <a href="orders.php" class="btn btn-sm btn-outline">Manage in Orders</a>
+                                <?php endif; ?>
+                            </div>
                         </div>
                     <?php endif; ?>
                     <form method="post" action="product.php?id=<?= (int)$product['product_id'] ?>">
@@ -379,12 +400,16 @@ require_once __DIR__ . '/../includes/header.php';
                         <span class="verified-badge">&#10003; Verified</span>
                     <?php endif; ?>
                 </div>
+                <?php
+                $sellerPhoneUnlocked = $user && has_paid_order_between($pdo, (int)$user['user_id'], (int)$product['seller_user_id'], $productId);
+                ?>
                 <p class="text-muted" style="font-size:0.86rem; margin:0.4rem 0;">
                     Zone: <strong><?= e($product['seller_zone']) ?></strong>
-                    <?php if ($user): ?>
+                    <?php if ($sellerPhoneUnlocked): ?>
                         &bull; Phone: <strong><?= e_pii($product['seller_phone']) ?></strong>
                     <?php else: ?>
-                        &bull; <em>Log in to view phone</em>
+                        &bull; Phone: <strong><?= e(mask_phone_number(pii_decrypt($product['seller_phone']))) ?></strong>
+                        <small>(unlocks after paid order)</small>
                     <?php endif; ?>
                 </p>
                 <?php if (!empty($product['seller_bio'])): ?>

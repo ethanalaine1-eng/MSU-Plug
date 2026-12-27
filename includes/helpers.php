@@ -254,7 +254,71 @@ function get_product_images(PDO $pdo, int $productId, ?string $primaryPath = nul
 }
 
 /**
- * Computes a 0-100 Seller Trust Score from verification, completed orders, ratings, and resolved reports.
+ * Masks a phone number for pre-payment privacy (e.g. 0712 345 678 -> 0712 *** *78).
+ */
+function mask_phone_number(string $phone): string
+{
+    $digits = preg_replace('/\D+/', '', $phone) ?? '';
+    if (strlen($digits) < 6) {
+        return 'Hidden until paid';
+    }
+    return substr($digits, 0, 4) . ' *** ' . substr($digits, -2);
+}
+
+/**
+ * Checks whether two users have at least one paid order (optionally for a specific product).
+ */
+function has_paid_order_between(PDO $pdo, int $userA, int $userB, ?int $productId = null): bool
+{
+    $sql = "SELECT COUNT(*) FROM orders
+            WHERE payment_status = 'paid'
+              AND ((buyer_id = ? AND seller_id = ?) OR (buyer_id = ? AND seller_id = ?))";
+    $params = [$userA, $userB, $userB, $userA];
+    if ($productId !== null && $productId > 0) {
+        $sql .= ' AND product_id = ?';
+        $params[] = $productId;
+    }
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    return (int)$stmt->fetchColumn() > 0;
+}
+
+/**
+ * Masks phone numbers and external chat/payment links in messages until an order is paid on-platform.
+ */
+function sanitize_offplatform_contact(string $message, bool $allowContacts): array
+{
+    if ($allowContacts) {
+        return ['text' => $message, 'redacted' => false];
+    }
+
+    $redacted = false;
+    $patterns = [
+        '/(?:\+?254|0)[\s\-]?(?:[17]\d(?:[\s\-]?\d){7})/i',
+        '/\b\d[\d\s\-]{7,13}\d\b/',
+        '/(?:https?:\/\/)?(?:wa\.me|api\.whatsapp\.com|chat\.whatsapp\.com|t\.me)\/\S+/i',
+    ];
+
+    $sanitized = $message;
+    foreach ($patterns as $pat) {
+        $next = preg_replace_callback(
+            $pat,
+            static function () use (&$redacted): string {
+                $redacted = true;
+                return '[contact hidden until order paid]';
+            },
+            $sanitized
+        );
+        if (is_string($next)) {
+            $sanitized = $next;
+        }
+    }
+
+    return ['text' => $sanitized, 'redacted' => $redacted];
+}
+
+/**
+ * Computes a 0-100 Seller Trust Score from verification, M-Pesa paid orders, verified ratings, and resolved reports.
  */
 function seller_trust_score(PDO $pdo, int $sellerId): int
 {
@@ -266,12 +330,21 @@ function seller_trust_score(PDO $pdo, int $sellerId): int
         $score += 15;
     }
 
-    $ordStmt = $pdo->prepare("SELECT COUNT(*) FROM orders WHERE seller_id = ? AND (status = 'completed' OR payment_status = 'paid')");
+    // Only verified on-platform M-Pesa paid orders (or paid orders not marked cash_meetup) earn Trust Score points
+    $ordStmt = $pdo->prepare(
+        "SELECT COUNT(*) FROM orders
+         WHERE seller_id = ? AND payment_status = 'paid' AND payment_method != 'cash_meetup'"
+    );
     $ordStmt->execute([$sellerId]);
-    $completedOrders = (int)$ordStmt->fetchColumn();
-    $score += min(10, $completedOrders * 2);
+    $paidOrders = (int)$ordStmt->fetchColumn();
+    $score += min(10, $paidOrders * 2);
 
-    $revStmt = $pdo->prepare('SELECT AVG(rating) AS avg_r, COUNT(*) AS cnt FROM reviews WHERE seller_id = ?');
+    $revStmt = $pdo->prepare(
+        "SELECT AVG(r.rating) AS avg_r, COUNT(*) AS cnt
+         FROM reviews r
+         JOIN orders o ON r.order_id = o.order_id
+         WHERE r.seller_id = ? AND o.payment_status = 'paid' AND o.payment_method != 'cash_meetup'"
+    );
     $revStmt->execute([$sellerId]);
     $rev = $revStmt->fetch();
     if ($rev && (int)$rev['cnt'] > 0) {

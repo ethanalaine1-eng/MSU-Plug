@@ -273,12 +273,16 @@ function mpesa_complete_payment(PDO $pdo, string $checkoutRequestId, int $result
         )->execute([$newStatus, $resultCode, $resultDesc, $receipt, (int)$tx['transaction_id']]);
 
         if ($isSuccess) {
+            $payMethod = ($tx['mode'] === 'direct_send') ? 'direct_mpesa' : 'mpesa_stk';
+            $meetupCode = str_pad((string)random_int(100000, 999999), 6, '0', STR_PAD_LEFT);
             $pdo->prepare(
                 "UPDATE orders
                  SET payment_status = 'paid',
+                     payment_method = ?,
+                     meetup_code = COALESCE(meetup_code, ?),
                      status = CASE WHEN status = 'pending' THEN 'confirmed' ELSE status END
                  WHERE order_id = ?"
-            )->execute([(int)$tx['order_id']]);
+            )->execute([$payMethod, $meetupCode, (int)$tx['order_id']]);
         } else {
             $pdo->prepare("UPDATE orders SET payment_status = 'unpaid' WHERE order_id = ? AND payment_status = 'pending'")
                 ->execute([(int)$tx['order_id']]);
