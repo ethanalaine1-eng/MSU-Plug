@@ -1,6 +1,6 @@
 <?php
 /**
- * Shared Header & Editorial Navigation (Clean Light Topbar)
+ * Site Header & Navigation
  */
 
 declare(strict_types=1);

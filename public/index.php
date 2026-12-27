@@ -1,7 +1,6 @@
 <?php
 /**
  * Home & Marketplace Browse Page
- * Warm editorial hero + Browse by Category + Filterable Maseno University Catalog
  */
 
 declare(strict_types=1);
@@ -128,7 +127,7 @@ require_once __DIR__ . '/../includes/header.php';
             </h1>
 
             <p class="hero-lead">
-                Textbooks, electronics, fashion, food and stays — all listed by people near Maseno University. Search, chat with the seller, and complete the deal without the guesswork.
+                Textbooks, laptops, hostel gear, fashion, and food posted by students and traders around Maseno University. Search, message the seller, and pay via M-Pesa.
             </p>
 
             <form action="index.php#catalog" method="get" class="hero-search-form" role="search">
@@ -368,40 +367,40 @@ require_once __DIR__ . '/../includes/header.php';
 <section class="info-band">
     <div class="container">
         <div class="info-band-head">
-            <h2>How a deal works</h2>
-            <p class="text-muted">Simple, transparent campus trading from discovery to meetup.</p>
+            <h2>How MSU Plug Works</h2>
+            <p class="text-muted">Four quick steps from browsing to picking up your item on campus.</p>
         </div>
         <div class="steps-grid">
             <div class="step-card">
                 <span class="step-num">1</span>
                 <h3>Browse &amp; compare</h3>
-                <p class="text-muted">Filter by category, campus zone, and price to spot trusted student listings nearby.</p>
+                <p class="text-muted">Filter by category, campus zone, and price to find listings near your hostel or lecture halls.</p>
             </div>
             <div class="step-card">
                 <span class="step-num">2</span>
                 <h3>Message the seller</h3>
-                <p class="text-muted">Check seller Trust Score, ask questions on-platform, and agree on a public meetup time.</p>
+                <p class="text-muted">Check the seller&rsquo;s Trust Score, ask questions in chat, and agree on a campus meetup spot.</p>
             </div>
             <div class="step-card">
                 <span class="step-num">3</span>
-                <h3>Inspect in daylight</h3>
-                <p class="text-muted">Meet at busy campus spots, test electronics or textbooks in person, and confirm condition.</p>
+                <h3>Pay &amp; inspect</h3>
+                <p class="text-muted">Pay via M-Pesa to unlock your 6-digit Meetup PIN, then inspect the item in person in daylight.</p>
             </div>
             <div class="step-card">
                 <span class="step-num">4</span>
-                <h3>Pay &amp; confirm</h3>
-                <p class="text-muted">Complete M-Pesa payment and tap <strong>Confirm meetup happened</strong> on your order.</p>
+                <h3>Confirm meetup</h3>
+                <p class="text-muted">Share your Meetup PIN or tap <strong>Confirm meetup happened</strong>, then rate the seller.</p>
             </div>
         </div>
 
         <div class="info-band-head" style="margin-top:40px;">
-            <h2>Meet where people are around</h2>
-            <p class="text-muted">Recommended public Maseno University meetup spots for safe exchanges.</p>
+            <h2>Popular Campus Meetup Spots</h2>
+            <p class="text-muted">Busy public areas around Maseno University for safe handovers.</p>
         </div>
         <div class="zones-grid">
             <div class="zone-card">
                 <strong>Main Gate &amp; Student Center</strong>
-                <span class="text-muted">High foot traffic throughout the day — ideal for laptops, phones, and textbooks.</span>
+                <span class="text-muted">Busy throughout the day, best for laptops, phones, and textbooks.</span>
             </div>
             <div class="zone-card">
                 <strong>Siriba &amp; College Campus</strong>

@@ -75,7 +75,7 @@ require_once __DIR__ . '/../includes/header.php';
         <div>
             <h1>My Listings</h1>
             <p class="text-muted" style="margin:0.2rem 0 0;">
-                Manage items you&rsquo;ve posted—whether it&rsquo;s a single personal item or a campus shop.
+                Manage items you&rsquo;ve posted or update availability as items sell.
                 <?php if ((int)$user['is_verified'] === 1): ?>
                     <span class="verified-badge">&#10003; Verified</span>
                 <?php endif; ?>

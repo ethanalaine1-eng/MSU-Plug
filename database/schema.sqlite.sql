@@ -1,6 +1,5 @@
 -- ============================================================================
--- SQLite Schema: Smart Online Marketplace System for Maseno University
--- Matches Section 3.7.2.4 Entity-Relationship Diagram (Figure 3.4)
+-- SQLite Schema for MSU Plug (Maseno University Campus Marketplace)
 -- ============================================================================
 
 PRAGMA foreign_keys = ON;

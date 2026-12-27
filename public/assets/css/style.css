@@ -1,5 +1,5 @@
 /* ==========================================================================
-   MSU Plug — Warm Editorial Stylesheet
+   MSU Plug Stylesheet
    ========================================================================== */
 
 :root {
@@ -88,7 +88,7 @@ img {
 }
 
 /* ==========================================================================
-   Clean Light Header (Editorial Reference Style)
+   Header & Navigation
    ========================================================================== */
 .site-header {
     background: rgba(255, 255, 255, 0.94);
@@ -476,7 +476,7 @@ img {
 }
 
 /* ==========================================================================
-   Full-Bleed Editorial Hero Section
+   Hero Section
    ========================================================================== */
 .hero-editorial.hero-fullbleed {
     position: relative;
@@ -2085,7 +2085,7 @@ img {
 }
 
 /* ==========================================================================
-   Polished Tweaks: Zone Chips, Sort Bar, Photo Count, Order Tabs & Back-to-Top
+   Zone Chips, Sort Bar, Photo Count, Order Tabs & Back-to-Top
    ========================================================================== */
 .zone-chips {
     display: flex;

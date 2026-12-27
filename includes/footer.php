@@ -1,6 +1,6 @@
 <?php
 /**
- * Shared Footer (Clean Editorial Dark-Forest Theme)
+ * Site Footer & Support Widget
  */
 
 declare(strict_types=1);
@@ -76,7 +76,7 @@ declare(strict_types=1);
         <div class="assistant-body">
             <div class="assistant-messages" id="assistantMessages">
                 <div class="assistant-msg bot">
-                    <p>Hi! Ask me about buying, selling, M-Pesa, Trust Scores, or safe campus meetup spots — or chat directly with support on WhatsApp.</p>
+                    <p>Hi! Pick a topic below or ask a question about buying, selling, or M-Pesa on MSU Plug.</p>
                 </div>
             </div>
             <div class="assistant-chips">

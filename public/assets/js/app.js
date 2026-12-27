@@ -1,5 +1,5 @@
 /**
- * MSU Plug — Client-side Enhancements & Validation (CSP strict, zero inline JS)
+ * MSU Plug client scripts
  */
 let msuDeferredInstallPrompt = null;
 
@@ -378,7 +378,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 } else {
                     appendAssistantMsg(
                         'bot',
-                        'Thanks for asking! For specific order or listing assistance, tap the green WhatsApp Support button below to send this question straight to our support team.',
+                        'I couldn\'t match that directly. Tap WhatsApp Support below to message our campus team.',
                         [{ label: 'Visit Help Center', href: 'safety.php' }]
                     );
                 }
@@ -427,7 +427,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Automatic M-Pesa STK Push payment status polling (strict CSP safe)
+    // Automatic M-Pesa STK Push payment status polling
     const mpesaPollEl = document.querySelector('[data-mpesa-poll-order]');
     if (mpesaPollEl) {
         const orderId = mpesaPollEl.getAttribute('data-mpesa-poll-order');

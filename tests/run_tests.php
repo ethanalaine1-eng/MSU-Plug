@@ -1,6 +1,6 @@
 <?php
 /**
- * Unit, Integration & Security Test Suite (Section 3.8 Validation & Testing)
+ * Unit, Integration & Security Test Suite
  * Runs against an isolated in-memory SQLite database.
  */
 
@@ -231,7 +231,7 @@ assert_true(
     'M-Pesa: Payment confirmation records receipt, marks order paid/confirmed, and leaves listing available for seller control'
 );
 
-// Security Regression 12: M-Pesa Callback Replay & Cooldown
+// Security Regression: M-Pesa Callback Replay & Cooldown
 $pdo->prepare('INSERT INTO orders (buyer_id, seller_id, product_id, agreed_price, meetup_location, status, payment_status) VALUES (?, ?, ?, ?, ?, ?, ?)')
     ->execute([$mpBuyerId, $mpAdminId, $mpProdId, 850, 'Siriba Campus', 'pending', 'unpaid']);
 $mpOrd2Id = (int)$pdo->lastInsertId();
@@ -244,7 +244,7 @@ $cancelledOk = mpesa_complete_payment($pdo, $stk2['checkout_request_id'], 1032, 
 $replayAttempt = mpesa_complete_payment($pdo, $stk2['checkout_request_id'], 0, 'Replayed success', 'FAKE999');
 assert_true($cancelledOk === true && $replayAttempt === false, 'Security: M-Pesa callback replay cannot flip a cancelled transaction to paid');
 
-// Security Regression 13: Action Rate Limiting (Registration)
+// Security Regression: Action Rate Limiting (Registration)
 $regIp = '192.168.1.99';
 for ($i = 0; $i < 5; $i++) {
     record_action_attempt($pdo, 'register', $regIp);
@@ -271,7 +271,7 @@ $dirVerified = mpesa_complete_payment($pdo, $dirOk['checkout_request_id'], 0, 'V
 $dirOrdPaid = $pdo->query("SELECT payment_status, status FROM orders WHERE order_id = {$dirOrdId}")->fetch();
 assert_true($dirVerified && $dirOrdPaid['payment_status'] === 'paid' && $dirOrdPaid['status'] === 'confirmed', 'Direct M-Pesa: Seller confirmation marks order paid and confirmed');
 
-// Security Regression 14: M-Pesa Callback Underpayment Tampering Rejection
+// Security Regression: M-Pesa Callback Underpayment Tampering Rejection
 $pdo->prepare('INSERT INTO orders (buyer_id, seller_id, product_id, agreed_price, meetup_location, status, payment_status) VALUES (?, ?, ?, ?, ?, ?, ?)')
     ->execute([$mpBuyerId, $mpAdminId, $mpProdId, 1500, 'Siriba Campus', 'pending', 'unpaid']);
 $underOrdId = (int)$pdo->lastInsertId();
@@ -282,7 +282,7 @@ $underTxStatus = $pdo->query("SELECT status FROM mpesa_transactions WHERE checko
 $underOrdPay = $pdo->query("SELECT payment_status FROM orders WHERE order_id = {$underOrdId}")->fetchColumn();
 assert_true($underTxStatus === 'failed' && $underOrdPay === 'unpaid', 'Security: M-Pesa callback rejects underpaid amount tampering (1 KES vs 1500 KES)');
 
-// SafeSwap-Inspired Feature Tests: Support Contact, Multi-Photo Gallery, Trust Score & Meetup Confirmation
+// Support Contact, Multi-Photo Gallery, Trust Score & Meetup Confirmation Tests
 assert_true(APP_NAME === 'MSU Plug', 'Brand: APP_NAME is set to MSU Plug');
 assert_true(SUPPORT_PHONE_DISPLAY === '+254705094378', 'Support: Displays configured MSU Plug support phone +254705094378');
 assert_true(SUPPORT_WHATSAPP_NUMBER === '254705094378' && str_starts_with(SUPPORT_WHATSAPP_URL, 'https://wa.me/254705094378'), 'Support: WhatsApp support URL targets +254705094378');
@@ -360,7 +360,7 @@ $_SESSION = [];
 $afterRevoke = restore_user_from_remember_token($pdo, $rawRemember);
 assert_true($afterRevoke === null, 'Auth: Logout revokes Remember Me token and prevents reuse');
 
-// Anti-Bypass & Meetup Protection Tests (All 4 Changes)
+// Anti-Bypass & Meetup Protection Tests
 assert_true(mask_phone_number('0712 345 678') === '0712 *** 78', 'Privacy: mask_phone_number hides middle digits before payment');
 
 $filteredChat = sanitize_offplatform_contact('Call me on 0720084300 or https://wa.me/254720084300', false);
