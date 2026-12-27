@@ -189,7 +189,7 @@ require_once __DIR__ . '/../includes/header.php';
                             <div class="msg-bubble <?= $isMine ? 'mine' : 'theirs' ?>">
                                 <div><?= nl2br(e($m['message_text'])) ?></div>
                                 <span class="msg-time">
-                                    <?= $isMine ? 'You' : e_pii($m['sender_name']) ?> &bull; <?= e(time_ago($m['sent_at'])) ?>
+                                    <?= $isMine ? 'You' : e_pii($m['sender_name']) ?> &bull; <?= e(time_ago($m['sent_at'])) ?> (<?= e(format_local_time($m['sent_at'])) ?>)
                                 </span>
                             </div>
                         <?php endforeach; ?>

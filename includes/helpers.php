@@ -36,13 +36,39 @@ function format_kes(float|int|string $amount): string
     return 'KES ' . number_format((float)$amount, 0, '.', ',');
 }
 
+/**
+ * Parses a database timestamp (stored in UTC) into a Unix timestamp reliably regardless of PHP display timezone.
+ */
+function db_timestamp(string $datetime): int|false
+{
+    $datetime = trim($datetime);
+    if ($datetime === '') {
+        return false;
+    }
+    if (preg_match('/(?:Z|[+\-]\d{2}:?\d{2})$/i', $datetime)) {
+        return strtotime($datetime);
+    }
+    try {
+        $dt = new DateTimeImmutable($datetime, new DateTimeZone('UTC'));
+        return $dt->getTimestamp();
+    } catch (Throwable $e) {
+        return strtotime($datetime);
+    }
+}
+
+function format_local_time(string $datetime): string
+{
+    $ts = db_timestamp($datetime);
+    return $ts === false ? '' : date('g:i A', $ts);
+}
+
 function time_ago(string $datetime): string
 {
-    $timestamp = strtotime($datetime);
+    $timestamp = db_timestamp($datetime);
     if ($timestamp === false) {
         return $datetime;
     }
-    $diff = time() - $timestamp;
+    $diff = max(0, time() - $timestamp);
     if ($diff < 60) {
         return 'Just now';
     }

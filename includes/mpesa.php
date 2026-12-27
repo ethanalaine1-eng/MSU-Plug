@@ -134,7 +134,8 @@ function mpesa_initiate_stk_push(PDO $pdo, array $order, string $rawPhone): arra
     );
     $recentStmt->execute([$orderId]);
     $recentCreated = $recentStmt->fetchColumn();
-    if ($recentCreated !== false && (time() - (int)strtotime((string)$recentCreated)) < 60) {
+    $recentTs = $recentCreated !== false ? db_timestamp((string)$recentCreated) : false;
+    if ($recentTs !== false && (time() - $recentTs) < 60) {
         return ['ok' => false, 'error' => 'An M-Pesa prompt was already sent recently. Please complete or wait 60 seconds before retrying.'];
     }
 
@@ -194,7 +195,7 @@ function mpesa_initiate_stk_push(PDO $pdo, array $order, string $rawPhone): arra
 
     $pdo->beginTransaction();
     try {
-        $nowStr = date('Y-m-d H:i:s');
+        $nowStr = gmdate('Y-m-d H:i:s');
         $ins = $pdo->prepare(
             'INSERT INTO mpesa_transactions
              (order_id, buyer_id, seller_id, product_id, phone_number, amount, merchant_request_id, checkout_request_id, result_desc, mode, status, created_at, updated_at)
@@ -377,7 +378,7 @@ function mpesa_submit_direct_code(PDO $pdo, array $order, string $rawPhone, stri
         return ['ok' => false, 'error' => 'A confirmation code is already pending seller verification for this order.'];
     }
 
-    $nowStr = date('Y-m-d H:i:s');
+    $nowStr = gmdate('Y-m-d H:i:s');
     $checkoutId = 'DIR_' . date('YmdHis') . '_' . bin2hex(random_bytes(5));
     $merchantId = 'DIRECT-' . strtoupper(bin2hex(random_bytes(5)));
 

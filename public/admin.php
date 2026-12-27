@@ -140,7 +140,7 @@ for ($i = 7; $i >= 0; $i--) {
 }
 
 foreach ($pdo->query('SELECT created_at FROM products')->fetchAll() as $row) {
-    $ts = strtotime((string)$row['created_at']);
+    $ts = (int)db_timestamp((string)$row['created_at']);
     foreach ($weekBuckets as &$b) {
         if ($ts >= $b['start'] && $ts < $b['end']) {
             $b['count']++;
@@ -150,7 +150,7 @@ foreach ($pdo->query('SELECT created_at FROM products')->fetchAll() as $row) {
     unset($b);
 }
 foreach ($pdo->query('SELECT created_at FROM orders')->fetchAll() as $row) {
-    $ts = strtotime((string)$row['created_at']);
+    $ts = (int)db_timestamp((string)$row['created_at']);
     foreach ($weekBuckets as &$b) {
         if ($ts >= $b['start'] && $ts < $b['end']) {
             $b['count']++;

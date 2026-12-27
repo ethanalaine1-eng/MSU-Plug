@@ -6,6 +6,8 @@
 
 declare(strict_types=1);
 
+date_default_timezone_set('Africa/Nairobi');
+
 define('APP_NAME', 'MSU Plug');
 define('APP_TAGLINE', 'Trusted Campus & Local Trading for Maseno University');
 define('APP_VERSION', '1.0.0');

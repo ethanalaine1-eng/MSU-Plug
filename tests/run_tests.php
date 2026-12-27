@@ -378,5 +378,8 @@ $pdo->prepare('INSERT INTO orders (buyer_id, seller_id, product_id, agreed_price
 $trustAfterCash = seller_trust_score($pdo, $mpAdminId);
 assert_true($trustAfterCash === $trustBeforeCash, 'Trust Score: Cash-at-meetup logged orders do not earn M-Pesa verified Trust Score points');
 
+// Timezone Consistency Test (UTC DB CURRENT_TIMESTAMP displayed in Africa/Nairobi)
+assert_true(time_ago(gmdate('Y-m-d H:i:s')) === 'Just now', 'Timezones: UTC database timestamp resolves to Just now in Africa/Nairobi');
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed > 0 ? 1 : 0);

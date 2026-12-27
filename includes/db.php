@@ -27,6 +27,8 @@ function get_db(): PDO
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES => false,
         ]);
+        // Keep MySQL session timestamps in UTC to match SQLite CURRENT_TIMESTAMP & PHP gmdate()
+        $pdo->exec("SET time_zone = '+00:00'");
 
         // Auto-initialize tables and seed admin/categories on fresh MySQL databases (e.g. InfinityFree)
         $hasUsersTable = (bool)$pdo->query("SHOW TABLES LIKE 'users'")->fetchColumn();

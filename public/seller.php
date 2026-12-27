@@ -75,7 +75,7 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
                 <p class="text-muted" style="margin:0.3rem 0 0;">
                     Zone: <strong><?= e($seller['campus_location']) ?></strong> &bull;
-                    Member since <?= date('M Y', strtotime($seller['created_at'])) ?> &bull;
+                    Member since <?= date('M Y', (int)db_timestamp((string)$seller['created_at'])) ?> &bull;
                     <?= count($listings) ?> listing<?= count($listings) === 1 ? '' : 's' ?>
                 </p>
                 <?php if (!empty($seller['bio'])): ?>

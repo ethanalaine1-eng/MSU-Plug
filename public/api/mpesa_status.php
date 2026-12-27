@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../includes/db.php';
 require_once __DIR__ . '/../../includes/auth.php';
+require_once __DIR__ . '/../../includes/helpers.php';
 require_once __DIR__ . '/../../includes/mpesa.php';
 
 send_security_headers();
@@ -39,7 +40,8 @@ $tx = $txStmt->fetch();
 
 // If live/sandbox STK Push is still pending after 5s, check Daraja STK Query as a fallback
 if ($tx && $tx['status'] === 'pending' && $tx['mode'] !== 'simulation') {
-    $elapsed = time() - (int)strtotime((string)$tx['created_at']);
+    $createdTs = db_timestamp((string)$tx['created_at']);
+    $elapsed = $createdTs !== false ? (time() - $createdTs) : 0;
     if ($elapsed >= 5) {
         mpesa_query_stk_status($pdo, $tx);
         $ordStmt->execute([$orderId]);
