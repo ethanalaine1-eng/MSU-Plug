@@ -18,6 +18,12 @@ if (file_exists($localConfigFile)) {
     require_once $localConfigFile;
 }
 
+// Optional split mail config (git-ignored) so mail settings can deploy without touching DB config
+$mailConfigFile = __DIR__ . '/config.mail.php';
+if (file_exists($mailConfigFile)) {
+    require_once $mailConfigFile;
+}
+
 // Database configuration: 'sqlite' (zero-config local) or 'mysql' (InfinityFree / XAMPP / MySQL80)
 defined('DB_DRIVER') || define('DB_DRIVER', getenv('MSM_DB_DRIVER') ?: 'sqlite');
 defined('SQLITE_PATH') || define('SQLITE_PATH', __DIR__ . '/../database/maseno_marketplace.sqlite');
