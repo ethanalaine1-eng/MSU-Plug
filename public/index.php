@@ -147,8 +147,20 @@ function category_svg(string $icon): string
 
 $pageTitle = 'MSU Plug';
 require_once __DIR__ . '/../includes/header.php';
+$hideHeroAndDeals = ($dealsOnly || $category > 0 || $q !== '' || $location !== '' || $condition !== '' || $minPrice !== '' || $maxPrice !== '');
+$promoThumbs = [];
+foreach ($dealsList as $pThumb) {
+    $imgUrl = product_image_url($pThumb['image_path'] ?? null);
+    if ($imgUrl !== 'assets/img/placeholder-item.png') {
+        $promoThumbs[] = $imgUrl;
+        if (count($promoThumbs) >= 3) {
+            break;
+        }
+    }
+}
 ?>
 
+<?php if (!$hideHeroAndDeals): ?>
 <section class="hero-editorial hero-fullbleed">
     <img class="hero-bg-img" src="assets/img/hero-campus-market.jpg" alt="Maseno University Main Gate">
     <div class="hero-scrim" aria-hidden="true"></div>
@@ -182,9 +194,10 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
     </div>
 </section>
+<?php endif; ?>
 
-<?php if ($hasAdminPromos || count($dealsList) >= 3): ?>
-<div class="container section-block" id="dealsBannerSection" style="padding-bottom:0;">
+<?php if (!$hideHeroAndDeals && ($hasAdminPromos || count($dealsList) >= 3)): ?>
+<div class="container section-block" id="dealsBannerSection" style="padding-top:1.35rem; padding-bottom:0;">
     <?php if ($hasAdminPromos): ?>
         <div class="promo-carousel" id="promoCarousel" aria-label="Campus Offers &amp; Deals">
             <div class="promo-slide active" style="background:linear-gradient(120deg, #6d0e14 0%, #9b1b24 55%, #4a0a0e 100%);">
@@ -195,25 +208,27 @@ require_once __DIR__ . '/../includes/header.php';
                         <p class="promo-sub">
                             <?= $maxDiscountPct > 0 ? "UP TO {$maxDiscountPct}% OFF CAMPUS PICKS" : 'LIMITED CAMPUS OFFERS' ?>
                         </p>
-                        <a href="index.php?deals=1#catalog" class="btn promo-cta">Shop Deals &rarr;</a>
+                        <a href="index.php?deals=1#resultsGrid" class="btn promo-cta">Shop Deals &rarr;</a>
                     </div>
-                    <div class="promo-thumbs" aria-hidden="true" style="display:flex; gap:0.65rem; flex-wrap:wrap;">
-                        <?php foreach (array_slice($dealsList, 0, 3) as $pThumb): ?>
-                            <img src="<?= e(product_image_url($pThumb['image_path'])) ?>" alt="" style="width:86px; height:86px; object-fit:cover; border-radius:10px; border:2px solid rgba(255,255,255,0.45);">
-                        <?php endforeach; ?>
-                    </div>
+                    <?php if (!empty($promoThumbs)): ?>
+                        <div class="promo-thumbs" aria-hidden="true" style="display:flex; gap:0.65rem; flex-wrap:wrap;">
+                            <?php foreach ($promoThumbs as $thumbUrl): ?>
+                                <img src="<?= e($thumbUrl) ?>" alt="" style="width:82px; height:82px; object-fit:cover; border-radius:10px; border:2px solid rgba(255,255,255,0.45);">
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>
     <?php endif; ?>
 
-    <?php if (!empty($dealsList)): ?>
+    <?php if (count($dealsList) >= 2): ?>
         <div class="deals-shelf <?= $hasAdminPromos ? 'mt-2' : '' ?>">
             <div class="deals-shelf-head">
                 <div>
                     <h2><?= $hasAdminPromos ? 'Campus Offers' : 'Recent Finds' ?></h2>
                 </div>
-                <a href="<?= $hasAdminPromos ? 'index.php?deals=1#catalog' : '#catalog' ?>" class="btn btn-sm btn-accent">See All &rarr;</a>
+                <a href="<?= $hasAdminPromos ? 'index.php?deals=1#resultsGrid' : '#resultsGrid' ?>" class="btn btn-sm btn-accent">See All &rarr;</a>
             </div>
             <div class="deals-strip" aria-label="Featured campus items">
                 <?php foreach ($dealsList as $dItem): ?>
@@ -401,7 +416,7 @@ require_once __DIR__ . '/../includes/header.php';
         </aside>
 
         <!-- Product Results Grid -->
-        <section>
+        <section id="resultsGrid">
             <div class="results-bar">
                 <div>
                     <h2>
