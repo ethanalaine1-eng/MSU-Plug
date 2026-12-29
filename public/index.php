@@ -105,6 +105,7 @@ foreach ($dealsList as $dlRow) {
         $maxDiscountPct = $pct;
     }
 }
+$hasAdminPromos = !empty($dealsList);
 if (empty($dealsList)) {
     $dealsList = $pdo->query(
         "SELECT p.*, c.category_name, u.is_verified AS seller_verified
@@ -149,21 +150,20 @@ require_once __DIR__ . '/../includes/header.php';
 ?>
 
 <section class="hero-editorial hero-fullbleed">
-    <img class="hero-bg-img" src="assets/img/hero-campus-market.jpg" alt="Maseno University students browsing textbooks, tech gadgets and local goods at campus stalls">
+    <img class="hero-bg-img" src="assets/img/hero-campus-market.jpg" alt="Maseno University Main Gate">
     <div class="hero-scrim" aria-hidden="true"></div>
     <div class="container hero-fullbleed-inner">
         <div class="hero-copy">
             <span class="hero-pill">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-                Verified student entrepreneurs &amp; local vendors
+                Maseno University Marketplace
             </span>
 
             <h1>
-                Buy and sell <span class="text-highlight">within your campus and community.</span>
+                Buy and sell <span class="text-highlight">around Maseno campus.</span>
             </h1>
 
             <p class="hero-lead">
-                Textbooks, laptops, hostel gear, fashion, and food posted by students and traders around Maseno University. Search, message the seller, and pay via M-Pesa.
+                Textbooks, laptops, hostel essentials, clothes and food from students near Siriba, Nyawita and Maseno Town.
             </p>
 
             <form action="index.php#catalog" method="get" class="hero-search-form" role="search">
@@ -183,55 +183,39 @@ require_once __DIR__ . '/../includes/header.php';
     </div>
 </section>
 
+<?php if ($hasAdminPromos || count($dealsList) >= 3): ?>
 <div class="container section-block" id="dealsBannerSection" style="padding-bottom:0;">
-    <!-- Jumia-style Campus Offers & Clearance Carousel Banner -->
-    <div class="promo-carousel" id="promoCarousel" aria-label="Campus Offers &amp; Deals">
-        <div class="promo-slide active" style="background:linear-gradient(120deg, #6d0e14 0%, #9b1b24 55%, #4a0a0e 100%);">
-            <div class="promo-slide-inner">
-                <span class="promo-kicker">MSU PLUG DEALS</span>
-                <h2 class="promo-headline">CAMPUS CLEARANCE</h2>
-                <p class="promo-sub">
-                    <?= $maxDiscountPct > 0 ? "UP TO {$maxDiscountPct}% OFF STUDENT ESSENTIALS" : 'DISCOUNTS, FLASH DEALS &amp; NEGOTIABLE OFFERS' ?>
-                </p>
-                <a href="<?= $maxDiscountPct > 0 ? 'index.php?deals=1#catalog' : '#catalog' ?>" class="btn promo-cta">
-                    Shop Deals &rarr;
-                </a>
+    <?php if ($hasAdminPromos): ?>
+        <div class="promo-carousel" id="promoCarousel" aria-label="Campus Offers &amp; Deals">
+            <div class="promo-slide active" style="background:linear-gradient(120deg, #6d0e14 0%, #9b1b24 55%, #4a0a0e 100%);">
+                <div class="promo-slide-inner" style="display:flex; align-items:center; justify-content:space-between; gap:1.5rem; width:100%; max-width:none;">
+                    <div>
+                        <span class="promo-kicker">MSU PLUG DEALS</span>
+                        <h2 class="promo-headline">CAMPUS CLEARANCE</h2>
+                        <p class="promo-sub">
+                            <?= $maxDiscountPct > 0 ? "UP TO {$maxDiscountPct}% OFF CAMPUS PICKS" : 'LIMITED CAMPUS OFFERS' ?>
+                        </p>
+                        <a href="index.php?deals=1#catalog" class="btn promo-cta">Shop Deals &rarr;</a>
+                    </div>
+                    <div class="promo-thumbs" aria-hidden="true" style="display:flex; gap:0.65rem; flex-wrap:wrap;">
+                        <?php foreach (array_slice($dealsList, 0, 3) as $pThumb): ?>
+                            <img src="<?= e(product_image_url($pThumb['image_path'])) ?>" alt="" style="width:86px; height:86px; object-fit:cover; border-radius:10px; border:2px solid rgba(255,255,255,0.45);">
+                        <?php endforeach; ?>
+                    </div>
+                </div>
             </div>
         </div>
-        <div class="promo-slide" style="background:linear-gradient(120deg, #113a2b 0%, #1d5c45 55%, #0b281d 100%);">
-            <div class="promo-slide-inner">
-                <span class="promo-kicker">FLASH OFFERS</span>
-                <h2 class="promo-headline">SEMESTER DEALS</h2>
-                <p class="promo-sub">SAVE ON TEXTBOOKS, ELECTRONICS, FASHION &amp; HOSTEL GEAR</p>
-                <a href="index.php?sort=discount#catalog" class="btn promo-cta">Explore Offers &rarr;</a>
-            </div>
-        </div>
-        <div class="promo-slide" style="background:linear-gradient(120deg, #9a4a0a 0%, #c86414 55%, #6d3305 100%);">
-            <div class="promo-slide-inner">
-                <span class="promo-kicker">NAME YOUR PRICE</span>
-                <h2 class="promo-headline">MAKE AN OFFER</h2>
-                <p class="promo-sub">SEND OFFERS &amp; COUNTER-OFFERS &bull; PAY ON-PLATFORM WITH M-PESA</p>
-                <a href="index.php?deals=1#catalog" class="btn promo-cta">Browse Deals &rarr;</a>
-            </div>
-        </div>
-        <button type="button" class="promo-nav promo-prev" data-promo-step="-1" aria-label="Previous promo slide">&lsaquo;</button>
-        <button type="button" class="promo-nav promo-next" data-promo-step="1" aria-label="Next promo slide">&rsaquo;</button>
-        <div class="promo-dots" id="promoDots">
-            <button type="button" class="promo-dot active" data-promo-goto="0" aria-label="Slide 1"></button>
-            <button type="button" class="promo-dot" data-promo-goto="1" aria-label="Slide 2"></button>
-            <button type="button" class="promo-dot" data-promo-goto="2" aria-label="Slide 3"></button>
-        </div>
-    </div>
+    <?php endif; ?>
 
     <?php if (!empty($dealsList)): ?>
-        <div class="deals-shelf mt-2">
+        <div class="deals-shelf <?= $hasAdminPromos ? 'mt-2' : '' ?>">
             <div class="deals-shelf-head">
                 <div>
-                    <h2><?= $maxDiscountPct > 0 ? 'Flash Deals &amp; Campus Offers' : 'Fresh Campus Finds &amp; Offers' ?></h2>
+                    <h2><?= $hasAdminPromos ? 'Campus Offers' : 'Recent Finds' ?></h2>
                 </div>
-                <a href="index.php?deals=1#catalog" class="btn btn-sm btn-accent">See All Offers &rarr;</a>
+                <a href="<?= $hasAdminPromos ? 'index.php?deals=1#catalog' : '#catalog' ?>" class="btn btn-sm btn-accent">See All &rarr;</a>
             </div>
-            <div class="deals-strip" aria-label="Featured campus offers">
+            <div class="deals-strip" aria-label="Featured campus items">
                 <?php foreach ($dealsList as $dItem): ?>
                     <?php $dPct = discount_percent($dItem['price'], $dItem['compare_price'] ?? null); ?>
                     <a href="product.php?id=<?= (int)$dItem['product_id'] ?>" class="deal-mini-card">
@@ -241,8 +225,6 @@ require_once __DIR__ . '/../includes/header.php';
                                 <span class="discount-pill">-<?= $dPct ?>%</span>
                             <?php elseif (!empty($dItem['deal_label'])): ?>
                                 <span class="discount-pill promo"><?= e($dItem['deal_label']) ?></span>
-                            <?php elseif (!empty($dItem['is_negotiable'])): ?>
-                                <span class="discount-pill offer">Offer Open</span>
                             <?php endif; ?>
                         </div>
                         <div class="deal-mini-body">
@@ -258,6 +240,7 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
     <?php endif; ?>
 </div>
+<?php endif; ?>
 
 <div class="container section-block" id="catalog">
     <div class="section-head">
@@ -513,59 +496,5 @@ require_once __DIR__ . '/../includes/header.php';
         </section>
     </div>
 </div>
-
-<section class="info-band">
-    <div class="container">
-        <div class="info-band-head">
-            <h2>How MSU Plug Works</h2>
-            <p class="text-muted">Four quick steps from browsing to picking up your item on campus.</p>
-        </div>
-        <div class="steps-grid">
-            <div class="step-card">
-                <span class="step-num">1</span>
-                <h3>Browse &amp; compare</h3>
-                <p class="text-muted">Filter by category, campus zone, and price to find listings near your hostel or lecture halls.</p>
-            </div>
-            <div class="step-card">
-                <span class="step-num">2</span>
-                <h3>Message the seller</h3>
-                <p class="text-muted">Check the seller&rsquo;s Trust Score, ask questions in chat, and agree on a campus meetup spot.</p>
-            </div>
-            <div class="step-card">
-                <span class="step-num">3</span>
-                <h3>Pay &amp; inspect</h3>
-                <p class="text-muted">Pay via M-Pesa to unlock your 6-digit Meetup PIN, then inspect the item in person in daylight.</p>
-            </div>
-            <div class="step-card">
-                <span class="step-num">4</span>
-                <h3>Confirm meetup</h3>
-                <p class="text-muted">Share your Meetup PIN or tap <strong>Confirm meetup happened</strong>, then rate the seller.</p>
-            </div>
-        </div>
-
-        <div class="info-band-head" style="margin-top:40px;">
-            <h2>Popular Campus Meetup Spots</h2>
-            <p class="text-muted">Busy public areas around Maseno University for safe handovers.</p>
-        </div>
-        <div class="zones-grid">
-            <div class="zone-card">
-                <strong>Main Gate &amp; Student Center</strong>
-                <span class="text-muted">Busy throughout the day, best for laptops, phones, and textbooks.</span>
-            </div>
-            <div class="zone-card">
-                <strong>Siriba &amp; College Campus</strong>
-                <span class="text-muted">Meet near lecture halls, libraries, or campus security posts between classes.</span>
-            </div>
-            <div class="zone-card">
-                <strong>Nyawita &amp; Tsunami Hostels</strong>
-                <span class="text-muted">Great for hostel furniture, gas cylinders, and kitchenware at main entrances.</span>
-            </div>
-            <div class="zone-card">
-                <strong>Mabungo &amp; Maseno Town</strong>
-                <span class="text-muted">Choose busy daylight shops or bus-stage areas and avoid isolated side streets.</span>
-            </div>
-        </div>
-    </div>
-</section>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

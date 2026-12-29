@@ -660,7 +660,7 @@ require_once __DIR__ . '/../includes/header.php';
                         <tbody>
                             <?php foreach ($allOrders as $ord): ?>
                                 <tr>
-                                    <td>#ORD-<?= str_pad((string)$ord['order_id'], 4, '0', STR_PAD_LEFT) ?></td>
+                                    <td>#<?= (int)$ord['order_id'] ?></td>
                                     <td><a href="product.php?id=<?= (int)$ord['product_id'] ?>"><?= e($ord['product_title']) ?></a></td>
                                     <td><?= e_pii($ord['buyer_name']) ?></td>
                                     <td><?= e_pii($ord['seller_name']) ?></td>
@@ -714,7 +714,7 @@ require_once __DIR__ . '/../includes/header.php';
                                         <div class="text-muted" style="font-size:0.74rem;"><?= e($tx['checkout_request_id']) ?></div>
                                     </td>
                                     <td>
-                                        #ORD-<?= str_pad((string)$tx['order_id'], 4, '0', STR_PAD_LEFT) ?> &bull;
+                                        Order #<?= (int)$tx['order_id'] ?> &bull;
                                         <a href="product.php?id=<?= (int)$tx['product_id'] ?>"><?= e($tx['product_title']) ?></a>
                                     </td>
                                     <td><?= e_pii($tx['buyer_name']) ?></td>

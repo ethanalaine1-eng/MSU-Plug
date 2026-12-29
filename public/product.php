@@ -480,8 +480,8 @@ require_once __DIR__ . '/../includes/header.php';
                         <strong><?= e($product['location']) ?></strong>
                     </div>
                     <div class="spec-item">
-                        <small>Listing ID</small>
-                        <strong>#MSM-<?= str_pad((string)$product['product_id'], 4, '0', STR_PAD_LEFT) ?></strong>
+                        <small>Listing</small>
+                        <strong>#<?= (int)$product['product_id'] ?></strong>
                     </div>
                     <?php $stockQty = max(1, (int)($product['stock_qty'] ?? 1)); ?>
                     <div class="spec-item">
@@ -527,7 +527,7 @@ require_once __DIR__ . '/../includes/header.php';
                     <?php if ($buyerActiveOrder): ?>
                         <?php $activeOrdPaid = ($buyerActiveOrder['payment_status'] ?? 'unpaid') === 'paid'; ?>
                         <div class="safety-box mb-2" style="background:var(--primary-light); border-color:#b7d7c7; color:var(--text);">
-                            <strong>Active Order #ORD-<?= str_pad((string)$buyerActiveOrder['order_id'], 4, '0', STR_PAD_LEFT) ?></strong>
+                            <strong>Active Order #<?= (int)$buyerActiveOrder['order_id'] ?></strong>
                             <div class="text-muted" style="font-size:0.83rem; margin:0.2rem 0 0.6rem;">
                                 Meetup: <strong><?= e($buyerActiveOrder['meetup_location']) ?></strong> &bull;
                                 Payment: <strong><?= e(ucfirst($buyerActiveOrder['payment_status'] ?? 'unpaid')) ?></strong>

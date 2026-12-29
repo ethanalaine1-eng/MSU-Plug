@@ -241,7 +241,7 @@ require_once __DIR__ . '/../includes/header.php';
     <div class="page-head">
         <div>
             <h1><?= $editing ? 'Edit Listing' : 'Post an Item' ?></h1>
-            <p class="text-muted" style="margin:0.2rem 0 0;">Post a single item or stock for your campus shop in under a minute.</p>
+            <p class="text-muted" style="margin:0.2rem 0 0;">Add photos, set your price and pick a Maseno meetup zone.</p>
         </div>
         <a href="dashboard.php" class="btn btn-outline">&larr; Back to My Listings</a>
     </div>

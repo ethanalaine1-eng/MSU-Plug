@@ -18,7 +18,7 @@ declare(strict_types=1);
                 </span>
             </div>
             <p class="footer-note">
-                A dedicated, categorized digital marketplace connecting Maseno University students, student entrepreneurs, and local traders around Siriba, Nyawita, Mabungo, and Maseno Town.
+                Campus buy-and-sell around Maseno University: Siriba, Nyawita, Mabungo and Maseno Town.
             </p>
         </div>
         <div>
@@ -41,9 +41,9 @@ declare(strict_types=1);
             </ul>
         </div>
         <div>
-            <h4>Safe Trading Notice &amp; Support</h4>
+            <h4>Safe Trading &amp; Support</h4>
             <p class="footer-note">
-                Keep enquiries on-platform and meet at public campus spots. Pay via M-Pesa on MSU Plug (to unlock seller phone &amp; 6-digit handover PIN), or inspect first and send M-Pesa at the meetup&mdash;never pay off-platform deposits in advance.
+                Keep chats on-platform and meet at public campus spots. Pay via M-Pesa on MSU Plug (unlocks seller phone &amp; 6-digit handover PIN), or inspect first and send M-Pesa at the meetup.
             </p>
             <p class="footer-note" style="margin-top:10px;">
                 <a href="safety.php" class="footer-support-link" style="margin-right:12px;">Help &amp; Safety Center</a>

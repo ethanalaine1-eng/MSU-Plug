@@ -465,7 +465,7 @@ require_once __DIR__ . '/../includes/header.php';
                                             <button type="submit" class="btn btn-sm btn-outline">Withdraw</button>
                                         </form>
                                     <?php elseif ($off['status'] === 'accepted' && !empty($off['order_id'])): ?>
-                                        <span class="badge badge-success">Order #ORD-<?= str_pad((string)$off['order_id'], 4, '0', STR_PAD_LEFT) ?></span>
+                                        <span class="badge badge-success">Order #<?= (int)$off['order_id'] ?></span>
                                     <?php else: ?>
                                         <span class="text-muted" style="font-size:0.8rem;">&mdash;</span>
                                     <?php endif; ?>
@@ -523,7 +523,7 @@ require_once __DIR__ . '/../includes/header.php';
                                                 <?= e($ord['product_title']) ?>
                                             </a>
                                             <div class="text-muted" style="font-size:0.77rem;">
-                                                Order #ORD-<?= str_pad((string)$ord['order_id'], 4, '0', STR_PAD_LEFT) ?> &bull; <?= e(time_ago($ord['created_at'])) ?>
+                                                Order #<?= (int)$ord['order_id'] ?> &bull; <?= e(time_ago($ord['created_at'])) ?>
                                             </div>
                                             <?php if (!empty($ord['notes'])): ?>
                                                 <div class="text-muted" style="font-size:0.78rem;">Note: <?= e($ord['notes']) ?></div>

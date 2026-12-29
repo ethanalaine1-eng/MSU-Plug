@@ -42,7 +42,7 @@ function get_user_notifications(PDO $pdo, int $userId, string $role = 'buyer'): 
     $orderAlertsCount = 0;
     foreach ($orderRows as $row) {
         $orderId = (int)$row['order_id'];
-        $ordCode = 'ORD-' . str_pad((string)$orderId, 4, '0', STR_PAD_LEFT);
+        $ordCode = (string)$orderId;
         $title = (string)$row['product_title'];
         $iAmSeller = (int)$row['seller_id'] === $userId;
         $iAmBuyer = (int)$row['buyer_id'] === $userId;
