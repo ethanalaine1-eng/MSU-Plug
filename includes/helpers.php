@@ -461,17 +461,20 @@ function sanitize_offplatform_contact(string $message, bool $allowContacts): arr
 }
 
 /**
- * Computes a 0-100 Seller Trust Score from verification, M-Pesa paid orders, verified ratings, and resolved reports.
+ * Computes a detailed Trust Score breakdown and final 35-100 score for display on listings and storefronts.
  */
-function seller_trust_score(PDO $pdo, int $sellerId): int
+function seller_trust_breakdown(PDO $pdo, int $sellerId): array
 {
-    $score = 70;
+    $base = 70;
+    $score = $base;
 
-    $vStmt = $pdo->prepare('SELECT is_verified FROM users WHERE user_id = ? LIMIT 1');
+    $vStmt = $pdo->prepare('SELECT is_verified, email_verified FROM users WHERE user_id = ? LIMIT 1');
     $vStmt->execute([$sellerId]);
-    if ((int)$vStmt->fetchColumn() === 1) {
-        $score += 15;
-    }
+    $uRow = $vStmt->fetch() ?: [];
+    $isVerified = ((int)($uRow['is_verified'] ?? 0)) === 1;
+    $emailVerified = ((int)($uRow['email_verified'] ?? 1)) === 1;
+    $verifiedPoints = $isVerified ? 15 : 0;
+    $score += $verifiedPoints;
 
     // Only verified on-platform M-Pesa paid orders (or paid orders not marked cash_meetup) earn Trust Score points
     $ordStmt = $pdo->prepare(
@@ -480,7 +483,8 @@ function seller_trust_score(PDO $pdo, int $sellerId): int
     );
     $ordStmt->execute([$sellerId]);
     $paidOrders = (int)$ordStmt->fetchColumn();
-    $score += min(10, $paidOrders * 2);
+    $paidPoints = min(10, $paidOrders * 2);
+    $score += $paidPoints;
 
     $revStmt = $pdo->prepare(
         "SELECT AVG(r.rating) AS avg_r, COUNT(*) AS cnt
@@ -490,14 +494,18 @@ function seller_trust_score(PDO $pdo, int $sellerId): int
     );
     $revStmt->execute([$sellerId]);
     $rev = $revStmt->fetch();
-    if ($rev && (int)$rev['cnt'] > 0) {
-        $avg = (float)$rev['avg_r'];
-        if ($avg >= 4.0) {
-            $score += 5;
-        } elseif ($avg < 3.0) {
-            $score -= 10;
+    $reviewCount = $rev ? (int)$rev['cnt'] : 0;
+    $avgRating = ($reviewCount > 0) ? round((float)$rev['avg_r'], 1) : null;
+    $ratingPoints = 0;
+    if ($reviewCount > 0) {
+        $avgRaw = (float)$rev['avg_r'];
+        if ($avgRaw >= 4.0) {
+            $ratingPoints = 5;
+        } elseif ($avgRaw < 3.0) {
+            $ratingPoints = -10;
         }
     }
+    $score += $ratingPoints;
 
     $repStmt = $pdo->prepare(
         "SELECT COUNT(*) FROM reports r
@@ -506,9 +514,81 @@ function seller_trust_score(PDO $pdo, int $sellerId): int
     );
     $repStmt->execute([$sellerId]);
     $resolvedReports = (int)$repStmt->fetchColumn();
-    $score -= ($resolvedReports * 10);
+    $reportPoints = -($resolvedReports * 10);
+    $score += $reportPoints;
 
-    return max(35, min(100, $score));
+    $inqStmt = $pdo->prepare(
+        "SELECT COUNT(*) AS total_inq,
+                SUM(CASE WHEN i.status IN ('responded', 'closed') THEN 1 ELSE 0 END) AS handled_inq
+         FROM inquiries i
+         JOIN products p ON i.product_id = p.product_id
+         WHERE p.seller_id = ?"
+    );
+    $inqStmt->execute([$sellerId]);
+    $inqRow = $inqStmt->fetch() ?: [];
+    $totalInquiries = (int)($inqRow['total_inq'] ?? 0);
+    $respondedInquiries = (int)($inqRow['handled_inq'] ?? 0);
+    $responseRate = $totalInquiries > 0 ? (int)round(($respondedInquiries / $totalInquiries) * 100) : null;
+
+    return [
+        'score'               => max(35, min(100, $score)),
+        'base'                => $base,
+        'is_verified'         => $isVerified,
+        'email_verified'      => $emailVerified,
+        'verified_points'     => $verifiedPoints,
+        'paid_orders'         => $paidOrders,
+        'paid_points'         => $paidPoints,
+        'avg_rating'          => $avgRating,
+        'review_count'        => $reviewCount,
+        'rating_points'       => $ratingPoints,
+        'resolved_reports'    => $resolvedReports,
+        'report_points'       => $reportPoints,
+        'total_inquiries'     => $totalInquiries,
+        'responded_inquiries' => $respondedInquiries,
+        'response_rate'       => $responseRate,
+    ];
+}
+
+/**
+ * Computes a 0-100 Seller Trust Score from verification, M-Pesa paid orders, verified ratings, and resolved reports.
+ */
+function seller_trust_score(PDO $pdo, int $sellerId): int
+{
+    return seller_trust_breakdown($pdo, $sellerId)['score'];
+}
+
+/**
+ * Renders an interactive hover/tap Trust Score pill with an itemized reliability breakdown popover.
+ */
+function render_trust_badge_with_breakdown(array $b): string
+{
+    $score = (int)($b['score'] ?? 70);
+    $emailLabel = !empty($b['email_verified']) ? 'Confirmed' : 'Pending';
+    $verifiedLabel = !empty($b['is_verified']) ? 'Verified (+15)' : 'Not yet (+0)';
+    $ordersLabel = (int)$b['paid_orders'] . ' paid (+' . (int)$b['paid_points'] . ')';
+    $ratingLabel = ($b['review_count'] ?? 0) > 0
+        ? number_format((float)$b['avg_rating'], 1) . '/5 from ' . (int)$b['review_count'] . ' (' . ((int)$b['rating_points'] >= 0 ? '+' : '') . (int)$b['rating_points'] . ')'
+        : 'No reviews yet (+0)';
+    $reportsLabel = (int)$b['resolved_reports'] . ' (' . (int)$b['report_points'] . ')';
+    $responseLabel = $b['response_rate'] !== null
+        ? ((int)$b['response_rate'] . '% (' . (int)$b['responded_inquiries'] . '/' . (int)$b['total_inquiries'] . ' replied)')
+        : 'New seller';
+
+    return '<details class="trust-popover">'
+        . '<summary class="trust-badge" title="Tap for Trust Score breakdown">&#128737; Trust ' . $score . '/100 <span class="trust-caret" aria-hidden="true">&#9662;</span></summary>'
+        . '<div class="trust-popover-card">'
+        . '<div class="trust-popover-head"><strong>Trust Score Breakdown</strong><span>' . $score . '/100</span></div>'
+        . '<ul class="trust-breakdown-list">'
+        . '<li><span>Base campus score</span><strong>' . (int)$b['base'] . '</strong></li>'
+        . '<li><span>Student email</span><strong>' . e($emailLabel) . '</strong></li>'
+        . '<li><span>Admin seller review</span><strong>' . e($verifiedLabel) . '</strong></li>'
+        . '<li><span>M-Pesa completed orders</span><strong>' . e($ordersLabel) . '</strong></li>'
+        . '<li><span>Verified buyer reviews</span><strong>' . e($ratingLabel) . '</strong></li>'
+        . '<li><span>Chat enquiry response</span><strong>' . e($responseLabel) . '</strong></li>'
+        . '<li><span>Resolved moderation flags</span><strong>' . e($reportsLabel) . '</strong></li>'
+        . '</ul>'
+        . '</div>'
+        . '</details>';
 }
 
 function mask_email_address(string $email): string

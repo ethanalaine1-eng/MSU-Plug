@@ -456,5 +456,16 @@ $blkViewer = is_chat_blocked($pdo, $mpBuyerId, $mpAdminId);
 $blkOwner = is_chat_blocked($pdo, $mpAdminId, $mpBuyerId);
 assert_true($blkViewer['blocked'] === true && $blkViewer['by_other'] === true && $blkOwner['by_me'] === true, 'Chat Safety: User block applies bidirectionally while tracking who blocked');
 
+// Trust Breakdown Tests
+$tb = seller_trust_breakdown($pdo, $mpAdminId);
+$tbHtml = render_trust_badge_with_breakdown($tb);
+assert_true(
+    isset($tb['base'], $tb['verified_points'], $tb['paid_points'], $tb['rating_points'], $tb['resolved_reports'])
+    && $tb['score'] === seller_trust_score($pdo, $mpAdminId)
+    && str_contains($tbHtml, 'Trust Score Breakdown')
+    && str_contains($tbHtml, 'M-Pesa completed orders'),
+    'Trust Score: Breakdown popover computes all reliability factors accurately'
+);
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed > 0 ? 1 : 0);

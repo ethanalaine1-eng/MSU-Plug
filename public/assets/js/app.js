@@ -80,20 +80,65 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
 
-        // Multi-photo product gallery thumbnail click
-        const galleryBtn = target.closest('[data-gallery-src]');
-        if (galleryBtn) {
+        // Multi-photo product gallery thumbnail click or prev/next step
+        const setActiveGalleryIndex = (targetIdx) => {
             const galleryMain = document.getElementById('galleryMainImage');
             const galleryCounter = document.getElementById('galleryCounter');
-            const galleryBtns = document.querySelectorAll('[data-gallery-src]');
-            const src = galleryBtn.getAttribute('data-gallery-src');
-            const labelIdx = galleryBtn.getAttribute('data-gallery-index') || '1';
-            const total = galleryBtn.getAttribute('data-gallery-total') || String(galleryBtns.length);
-            if (galleryMain && src) galleryMain.src = src;
+            const galleryBtns = Array.from(document.querySelectorAll('[data-gallery-src]'));
+            if (!galleryMain || galleryBtns.length === 0) return;
+            const safeIdx = ((targetIdx % galleryBtns.length) + galleryBtns.length) % galleryBtns.length;
+            const btn = galleryBtns[safeIdx];
+            const src = btn.getAttribute('data-gallery-src');
+            const labelIdx = btn.getAttribute('data-gallery-index') || String(safeIdx + 1);
+            const total = btn.getAttribute('data-gallery-total') || String(galleryBtns.length);
+            if (src) galleryMain.src = src;
             if (galleryCounter) galleryCounter.textContent = `${labelIdx} / ${total}`;
             galleryBtns.forEach((b) => b.classList.remove('active'));
-            galleryBtn.classList.add('active');
+            btn.classList.add('active');
+            const lbImg = document.getElementById('lightboxImage');
+            const lbCounter = document.getElementById('lightboxCounter');
+            if (lbImg && src) lbImg.src = src;
+            if (lbCounter) lbCounter.textContent = `${labelIdx} / ${total}`;
+        };
+
+        const galleryBtn = target.closest('[data-gallery-src]');
+        if (galleryBtn) {
+            const galleryBtns = Array.from(document.querySelectorAll('[data-gallery-src]'));
+            const idx = galleryBtns.indexOf(galleryBtn);
+            setActiveGalleryIndex(idx >= 0 ? idx : 0);
             return;
+        }
+
+        const galleryStepBtn = target.closest('[data-gallery-step]');
+        if (galleryStepBtn) {
+            const galleryBtns = Array.from(document.querySelectorAll('[data-gallery-src]'));
+            const cur = galleryBtns.findIndex((b) => b.classList.contains('active'));
+            const delta = parseInt(galleryStepBtn.getAttribute('data-gallery-step') || '1', 10);
+            setActiveGalleryIndex((cur >= 0 ? cur : 0) + delta);
+            return;
+        }
+
+        // Open product gallery lightbox zoom viewer
+        if (target.closest('[data-open-lightbox]')) {
+            const lb = document.getElementById('galleryLightbox');
+            const lbImg = document.getElementById('lightboxImage');
+            const lbCounter = document.getElementById('lightboxCounter');
+            const galleryMain = document.getElementById('galleryMainImage');
+            const galleryCounter = document.getElementById('galleryCounter');
+            if (lb && lbImg && galleryMain) {
+                lbImg.src = galleryMain.src;
+                lbImg.classList.remove('zoomed');
+                const zoomToggle = document.getElementById('lightboxZoomToggle');
+                if (zoomToggle) zoomToggle.textContent = 'Zoom In';
+                if (lbCounter && galleryCounter) lbCounter.textContent = galleryCounter.textContent;
+                lb.classList.add('open');
+            }
+            return;
+        }
+
+        // Close Trust Score popover when tapping outside
+        if (!target.closest('.trust-popover')) {
+            document.querySelectorAll('.trust-popover[open]').forEach((d) => d.removeAttribute('open'));
         }
 
         // Copy listing link button
@@ -163,30 +208,120 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // Image upload live preview on listing form (single or up to 4 photos)
+    // Image upload live preview + client-side compression on listing form (up to 4 photos)
     const imageInput = document.getElementById('productImageInput');
     const previewImg = document.getElementById('productImagePreview');
     const previewGrid = document.getElementById('productPreviewGrid');
+    const compressStatus = document.getElementById('uploadCompressionStatus');
+
+    const formatBytes = (bytes) => {
+        if (bytes < 1024) return `${bytes} B`;
+        if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+        return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    };
+
+    const compressImageFile = (file) => new Promise((resolve) => {
+        if (!file.type.startsWith('image/') || file.type === 'image/gif') {
+            resolve({ file, origSize: file.size, finalSize: file.size });
+            return;
+        }
+        const img = new Image();
+        const objUrl = URL.createObjectURL(file);
+        img.onload = () => {
+            URL.revokeObjectURL(objUrl);
+            const maxSide = 1400;
+            let w = img.naturalWidth || img.width;
+            let h = img.naturalHeight || img.height;
+            if (w <= 0 || h <= 0) {
+                resolve({ file, origSize: file.size, finalSize: file.size });
+                return;
+            }
+            if (w > maxSide || h > maxSide) {
+                if (w >= h) {
+                    h = Math.round((h * maxSide) / w);
+                    w = maxSide;
+                } else {
+                    w = Math.round((w * maxSide) / h);
+                    h = maxSide;
+                }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+                resolve({ file, origSize: file.size, finalSize: file.size });
+                return;
+            }
+            ctx.drawImage(img, 0, 0, w, h);
+            const outMime = file.type === 'image/webp' ? 'image/webp' : 'image/jpeg';
+            const outExt = outMime === 'image/webp' ? '.webp' : '.jpg';
+            canvas.toBlob((blob) => {
+                if (!blob || blob.size >= file.size) {
+                    resolve({ file, origSize: file.size, finalSize: file.size });
+                    return;
+                }
+                const cleanBase = file.name.replace(/\.[^.]+$/, '') || 'photo';
+                const compressedFile = new File([blob], `${cleanBase}${outExt}`, {
+                    type: outMime,
+                    lastModified: Date.now(),
+                });
+                resolve({ file: compressedFile, origSize: file.size, finalSize: compressedFile.size });
+            }, outMime, 0.82);
+        };
+        img.onerror = () => {
+            URL.revokeObjectURL(objUrl);
+            resolve({ file, origSize: file.size, finalSize: file.size });
+        };
+        img.src = objUrl;
+    });
+
     if (imageInput && (previewGrid || previewImg)) {
-        imageInput.addEventListener('change', (e) => {
-            const files = Array.from(e.target.files || []);
-            if (files.length > 4) {
+        imageInput.addEventListener('change', async (e) => {
+            const rawFiles = Array.from(e.target.files || []);
+            if (rawFiles.length > 4) {
                 alert('You can upload up to 4 photos per listing.');
                 imageInput.value = '';
                 if (previewGrid) previewGrid.innerHTML = '';
+                if (compressStatus) compressStatus.textContent = '';
                 return;
             }
-            for (const file of files) {
-                if (file.size > 8 * 1024 * 1024) {
-                    alert('Each image must be 8 MB or smaller.');
+            for (const file of rawFiles) {
+                if (file.size > 16 * 1024 * 1024) {
+                    alert('Please choose images smaller than 16 MB before compression.');
                     imageInput.value = '';
                     if (previewGrid) previewGrid.innerHTML = '';
+                    if (compressStatus) compressStatus.textContent = '';
                     return;
                 }
             }
+            if (compressStatus && rawFiles.length > 0) {
+                compressStatus.textContent = 'Compressing photos for fast campus upload...';
+            }
+
+            const processed = await Promise.all(rawFiles.map(compressImageFile));
+            if (typeof DataTransfer !== 'undefined' && processed.length > 0) {
+                const dt = new DataTransfer();
+                processed.forEach((p) => dt.items.add(p.file));
+                imageInput.files = dt.files;
+            }
+
+            let totalOrig = 0;
+            let totalFinal = 0;
+            processed.forEach((p) => {
+                totalOrig += p.origSize;
+                totalFinal += p.finalSize;
+            });
+
+            if (compressStatus && processed.length > 0) {
+                compressStatus.textContent = totalFinal < totalOrig
+                    ? `Compressed ${processed.length} photo(s): ${formatBytes(totalOrig)} → ${formatBytes(totalFinal)}`
+                    : `Ready: ${processed.length} photo(s) (${formatBytes(totalFinal)})`;
+            }
+
             if (previewGrid) {
                 previewGrid.innerHTML = '';
-                files.forEach((file, idx) => {
+                processed.forEach(({ file, origSize, finalSize }, idx) => {
                     const reader = new FileReader();
                     reader.onload = (ev) => {
                         if (!ev.target?.result) return;
@@ -197,14 +332,17 @@ document.addEventListener('DOMContentLoaded', () => {
                         img.alt = `Selected photo ${idx + 1}`;
                         const cap = document.createElement('span');
                         cap.className = 'text-muted';
-                        cap.textContent = idx === 0 ? 'Cover photo' : `Photo ${idx + 1}`;
+                        const label = idx === 0 ? 'Cover' : `Photo ${idx + 1}`;
+                        cap.textContent = finalSize < origSize
+                            ? `${label} (${formatBytes(finalSize)})`
+                            : label;
                         item.appendChild(img);
                         item.appendChild(cap);
                         previewGrid.appendChild(item);
                     };
                     reader.readAsDataURL(file);
                 });
-            } else if (previewImg && files[0]) {
+            } else if (previewImg && processed[0]) {
                 const reader = new FileReader();
                 reader.onload = (ev) => {
                     if (ev.target?.result) {
@@ -212,34 +350,76 @@ document.addEventListener('DOMContentLoaded', () => {
                         previewImg.style.display = 'block';
                     }
                 };
-                reader.readAsDataURL(files[0]);
+                reader.readAsDataURL(processed[0].file);
             }
         });
     }
 
-    // Keyboard navigation (Left/Right) for multi-photo gallery
+    // Lightbox modal navigation, keyboard & swipe controls
+    const galleryLightbox = document.getElementById('galleryLightbox');
+    const lightboxImage = document.getElementById('lightboxImage');
+    const lightboxCounter = document.getElementById('lightboxCounter');
+    const lightboxZoomToggle = document.getElementById('lightboxZoomToggle');
+    const lightboxClose = document.getElementById('lightboxClose');
+    const lightboxPrev = document.getElementById('lightboxPrev');
+    const lightboxNext = document.getElementById('lightboxNext');
+
+    const stepGalleryFromLightbox = (delta) => {
+        const galleryBtns = Array.from(document.querySelectorAll('[data-gallery-src]'));
+        if (galleryBtns.length === 0) return;
+        const cur = galleryBtns.findIndex((b) => b.classList.contains('active'));
+        const nextIdx = (((cur >= 0 ? cur : 0) + delta) % galleryBtns.length + galleryBtns.length) % galleryBtns.length;
+        galleryBtns[nextIdx].click();
+        if (lightboxImage) lightboxImage.classList.remove('zoomed');
+        if (lightboxZoomToggle) lightboxZoomToggle.textContent = 'Zoom In';
+    };
+
+    const toggleLightboxZoom = () => {
+        if (!lightboxImage) return;
+        const isZoomed = lightboxImage.classList.toggle('zoomed');
+        if (lightboxZoomToggle) lightboxZoomToggle.textContent = isZoomed ? 'Reset Zoom' : 'Zoom In';
+    };
+
+    lightboxZoomToggle?.addEventListener('click', toggleLightboxZoom);
+    lightboxImage?.addEventListener('click', toggleLightboxZoom);
+    lightboxClose?.addEventListener('click', () => galleryLightbox?.classList.remove('open'));
+    galleryLightbox?.addEventListener('click', (e) => {
+        if (e.target === galleryLightbox) galleryLightbox.classList.remove('open');
+    });
+    lightboxPrev?.addEventListener('click', () => stepGalleryFromLightbox(-1));
+    lightboxNext?.addEventListener('click', () => stepGalleryFromLightbox(1));
+
+    let touchStartX = null;
+    const galleryMainWrap = document.getElementById('productGalleryMain');
+    [galleryMainWrap, galleryLightbox].forEach((el) => {
+        if (!el) return;
+        el.addEventListener('touchstart', (e) => {
+            touchStartX = e.touches?.[0]?.clientX ?? null;
+        }, { passive: true });
+        el.addEventListener('touchend', (e) => {
+            if (touchStartX === null) return;
+            const endX = e.changedTouches?.[0]?.clientX ?? touchStartX;
+            const diff = endX - touchStartX;
+            touchStartX = null;
+            if (Math.abs(diff) > 45) {
+                stepGalleryFromLightbox(diff < 0 ? 1 : -1);
+            }
+        }, { passive: true });
+    });
+
+    // Keyboard navigation (Left/Right) for multi-photo gallery & lightbox
     document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && galleryLightbox?.classList.contains('open')) {
+            galleryLightbox.classList.remove('open');
+            return;
+        }
         const galleryMain = document.getElementById('galleryMainImage');
-        const galleryCounter = document.getElementById('galleryCounter');
         const galleryBtns = Array.from(document.querySelectorAll('[data-gallery-src]'));
         if (!galleryMain || galleryBtns.length < 2) return;
         const tag = document.activeElement?.tagName;
         if (tag && ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return;
-        let activeIdx = galleryBtns.findIndex((b) => b.classList.contains('active'));
-        if (activeIdx < 0) activeIdx = 0;
-        let nextIdx = -1;
-        if (e.key === 'ArrowRight') nextIdx = (activeIdx + 1) % galleryBtns.length;
-        if (e.key === 'ArrowLeft') nextIdx = (activeIdx - 1 + galleryBtns.length) % galleryBtns.length;
-        if (nextIdx >= 0) {
-            const target = galleryBtns[nextIdx];
-            const src = target.getAttribute('data-gallery-src');
-            const labelIdx = target.getAttribute('data-gallery-index') || String(nextIdx + 1);
-            const total = target.getAttribute('data-gallery-total') || String(galleryBtns.length);
-            if (src) galleryMain.src = src;
-            if (galleryCounter) galleryCounter.textContent = `${labelIdx} / ${total}`;
-            galleryBtns.forEach((b) => b.classList.remove('active'));
-            target.classList.add('active');
-        }
+        if (e.key === 'ArrowRight') stepGalleryFromLightbox(1);
+        if (e.key === 'ArrowLeft') stepGalleryFromLightbox(-1);
     });
 
     // Floating MSU Plug Help & Support Assistant widget
@@ -264,7 +444,7 @@ document.addEventListener('DOMContentLoaded', () => {
         },
         mpesa: {
             label: 'M-Pesa payment & meetup',
-            text: 'Open your order in Orders to pay via M-Pesa STK Push or submit a direct Send Money confirmation code. Tap "Confirm Meetup Happened" once collected.',
+            text: 'Pay via on-platform M-Pesa STK Push (unlocks seller phone & 6-digit meetup PIN) or inspect in person first, then pay or log your direct M-Pesa code in Orders.',
             links: [{ label: 'Go to Orders', href: 'orders.php' }]
         },
         zones: {
@@ -274,7 +454,7 @@ document.addEventListener('DOMContentLoaded', () => {
         },
         trust: {
             label: 'Seller Trust Score',
-            text: 'Trust Scores (0-100) combine verified campus account status, completed meetup orders, and buyer star ratings visible on listings and seller storefronts.',
+            text: 'Tap any Trust XX/100 pill to see its exact breakdown: confirmed student email, admin seller review, completed M-Pesa orders, verified reviews, and chat response rate.',
             links: [{ label: 'Safety Guide', href: 'safety.php' }]
         },
         report: {
@@ -415,10 +595,80 @@ document.addEventListener('DOMContentLoaded', () => {
         chatBox.scrollTop = chatBox.scrollHeight;
     }
 
-    // Client-side price validation
+    // Client-side category suggestion, mismatch check & price validation on listing form
     const listingForm = document.getElementById('listingForm');
     if (listingForm) {
+        const titleInput = listingForm.querySelector('[name="title"]');
+        const catSelect = listingForm.querySelector('[name="category_id"]');
+        const catHint = document.getElementById('categoryHint');
+
+        const categoryMatchers = [
+            { keywords: /(shirt|t-shirt|tee|hoodie|jacket|jeans|trouser|dress|skirt|shoe|sneaker|boots|cap|hood|cloth|fashion|bag|sneakers)/i, match: /fashion|cloth/i },
+            { keywords: /(laptop|hp |dell|lenovo|macbook|iphone|samsung|tecno|infinix|phone|tablet|charger|cable|mouse|keyboard|headphone|earpod|monitor|tv|router|flash|ssd)/i, match: /electron/i },
+            { keywords: /(book|textbook|novel|notes|past paper|manual|calculator|dictionary|bible|revision|cit |mma |sch )/i, match: /book|textbook/i },
+            { keywords: /(mattress|bed|pillow|duvet|kettle|gas|cylinder|cooker|fridge|chair|table|desk|bucket|basin|curtain|lamp|hostel|utensil)/i, match: /hostel|room|furnit|home|essential/i },
+            { keywords: /(food|snack|cake|chapati|mandazi|samosa|juice|coffee|tea|meal|cook|pastry)/i, match: /food|snack/i },
+            { keywords: /(bedsit|single room|apartment|house|rent|repair|tutor|printing|typing|laundry|barber|salon|graphic|service)/i, match: /service|stay|accom|rent/i },
+        ];
+
+        const detectSuggestedOption = (titleVal) => {
+            if (!catSelect || titleVal.trim().length < 3) return null;
+            const rule = categoryMatchers.find((r) => r.keywords.test(titleVal));
+            if (!rule) return null;
+            return Array.from(catSelect.options).find((opt) => opt.value && rule.match.test(opt.textContent || '')) || null;
+        };
+
+        const refreshCategoryHint = () => {
+            if (!catHint || !catSelect || !titleInput) return;
+            const suggested = detectSuggestedOption(titleInput.value);
+            if (!suggested) {
+                catHint.textContent = '';
+                catHint.classList.remove('warn');
+                return;
+            }
+            if (!catSelect.value) {
+                catHint.classList.remove('warn');
+                catHint.innerHTML = '';
+                const label = document.createTextNode('Suggested category: ');
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.textContent = `Use ${suggested.textContent.trim()}`;
+                btn.addEventListener('click', () => {
+                    catSelect.value = suggested.value;
+                    refreshCategoryHint();
+                });
+                catHint.appendChild(label);
+                catHint.appendChild(btn);
+            } else if (catSelect.value !== suggested.value) {
+                catHint.classList.add('warn');
+                catHint.innerHTML = '';
+                const label = document.createTextNode(`Tip: "${titleInput.value.trim()}" usually belongs in ${suggested.textContent.trim()}. `);
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.textContent = 'Switch';
+                btn.addEventListener('click', () => {
+                    catSelect.value = suggested.value;
+                    refreshCategoryHint();
+                });
+                catHint.appendChild(label);
+                catHint.appendChild(btn);
+            } else {
+                catHint.textContent = '';
+                catHint.classList.remove('warn');
+            }
+        };
+
+        titleInput?.addEventListener('input', refreshCategoryHint);
+        catSelect?.addEventListener('change', refreshCategoryHint);
+        refreshCategoryHint();
+
         listingForm.addEventListener('submit', (e) => {
+            if (catSelect && !catSelect.value) {
+                e.preventDefault();
+                alert('Please choose a category that matches your item before publishing.');
+                catSelect.focus();
+                return;
+            }
             const price = parseFloat(listingForm.querySelector('[name="price"]')?.value || '0');
             if (Number.isNaN(price) || price <= 0) {
                 e.preventDefault();

@@ -42,7 +42,7 @@ $errors = [];
 
 $form = [
     'title'             => $existing['title'] ?? '',
-    'category_id'       => (int)($existing['category_id'] ?? ($categories[0]['category_id'] ?? 1)),
+    'category_id'       => $editing ? (int)$existing['category_id'] : 0,
     'price'             => $existing['price'] ?? '',
     'product_condition' => $existing['product_condition'] ?? 'Used - Good',
     'location'          => $existing['location'] ?? ($user['campus_location'] ?: 'Siriba Campus'),
@@ -72,7 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'Product title must be between 4 and 160 characters.';
     }
     if ($form['category_id'] <= 0) {
-        $errors[] = 'Please choose a valid product category.';
+        $errors[] = 'Please choose a category that matches your item.';
     } else {
         $catChk = $pdo->prepare('SELECT COUNT(*) FROM categories WHERE category_id = ?');
         $catChk->execute([$form['category_id']]);
@@ -225,12 +225,14 @@ require_once __DIR__ . '/../includes/header.php';
                 <div class="form-group">
                     <label for="category_id">Category</label>
                     <select id="category_id" name="category_id" class="form-control" required>
+                        <option value="" disabled <?= (int)$form['category_id'] <= 0 ? 'selected' : '' ?>>Choose the matching category...</option>
                         <?php foreach ($categories as $cat): ?>
                             <option value="<?= (int)$cat['category_id'] ?>" <?= (int)$form['category_id'] === (int)$cat['category_id'] ? 'selected' : '' ?>>
                                 <?= e($cat['category_name']) ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
+                    <div id="categoryHint" class="category-hint" aria-live="polite"></div>
                 </div>
 
                 <div class="form-group">
@@ -285,8 +287,9 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
 
             <div class="form-group">
-                <label for="productImageInput">Product Photos <small class="text-muted">(Up to <?= UPLOAD_MAX_FILES ?> photos &bull; JPG, PNG, WebP up to 8 MB each)</small></label>
+                <label for="productImageInput">Product Photos <small class="text-muted">(Up to <?= UPLOAD_MAX_FILES ?> photos &bull; front, back, label/defects &bull; auto-compressed to save campus data)</small></label>
                 <input type="file" id="productImageInput" name="images[]" class="form-control" accept="image/jpeg,image/png,image/webp,image/gif" multiple>
+                <small id="uploadCompressionStatus" class="text-muted" style="display:block; margin-top:0.35rem;"></small>
                 <?php if (!empty($existingImages)): ?>
                     <div class="mt-1">
                         <small class="text-muted">Current photos (check any photo to remove it):</small>

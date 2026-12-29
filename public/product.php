@@ -226,7 +226,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $galleryImages = get_product_images($pdo, $productId, $product['image_path']);
-$trustScore = seller_trust_score($pdo, (int)$product['seller_id']);
+$trustBreakdown = seller_trust_breakdown($pdo, (int)$product['seller_id']);
 
 $scheme = is_https_request() ? 'https' : 'http';
 $host = $_SERVER['HTTP_HOST'] ?? '127.0.0.1:8080';
@@ -274,8 +274,13 @@ require_once __DIR__ . '/../includes/header.php';
 
     <div class="detail-grid">
         <div>
-            <div class="detail-image-wrap gallery-main">
-                <img id="galleryMainImage" src="<?= e(product_image_url($galleryImages[0])) ?>" alt="<?= e($product['title']) ?>">
+            <div class="detail-image-wrap gallery-main" id="productGalleryMain">
+                <img id="galleryMainImage" src="<?= e(product_image_url($galleryImages[0])) ?>" alt="<?= e($product['title']) ?>" data-open-lightbox style="cursor:zoom-in;">
+                <?php if (count($galleryImages) > 1): ?>
+                    <button type="button" class="gallery-nav gallery-prev" data-gallery-step="-1" aria-label="Previous photo">&lsaquo;</button>
+                    <button type="button" class="gallery-nav gallery-next" data-gallery-step="1" aria-label="Next photo">&rsaquo;</button>
+                <?php endif; ?>
+                <button type="button" class="gallery-zoom-btn" data-open-lightbox aria-label="Zoom photo">&#128269; Zoom</button>
                 <?php if (count($galleryImages) > 1): ?>
                     <span class="gallery-counter" id="galleryCounter">1 / <?= count($galleryImages) ?></span>
                 <?php endif; ?>
@@ -441,8 +446,8 @@ require_once __DIR__ . '/../includes/header.php';
                         <h3 style="margin:0.15rem 0; font-size:1.05rem;">
                             <a href="seller.php?id=<?= (int)$product['seller_user_id'] ?>"><?= e_pii($product['seller_name']) ?></a>
                         </h3>
-                        <div style="display:flex; gap:0.4rem; flex-wrap:wrap; margin-top:0.25rem;">
-                            <span class="trust-badge">&#128737; Trust <?= $trustScore ?>/100</span>
+                        <div style="display:flex; gap:0.4rem; flex-wrap:wrap; margin-top:0.25rem; align-items:center;">
+                            <?= render_trust_badge_with_breakdown($trustBreakdown) ?>
                             <?php if ($sellerRating && (int)$sellerRating['cnt'] > 0): ?>
                                 <span class="badge badge-warning">&#9733; <?= number_format((float)$sellerRating['avg_rating'], 1) ?> (<?= (int)$sellerRating['cnt'] ?> review<?= (int)$sellerRating['cnt'] === 1 ? '' : 's' ?>)</span>
                             <?php endif; ?>
@@ -461,7 +466,7 @@ require_once __DIR__ . '/../includes/header.php';
                         &bull; Phone: <strong><?= e_pii($product['seller_phone']) ?></strong>
                     <?php else: ?>
                         &bull; Phone: <strong><?= e(mask_phone_number(pii_decrypt($product['seller_phone']))) ?></strong>
-                        <small>(unlocks after paid order)</small>
+                        <small>(unlocks after on-platform M-Pesa payment)</small>
                     <?php endif; ?>
                 </p>
                 <?php if (!empty($product['seller_bio'])): ?>
@@ -513,7 +518,7 @@ require_once __DIR__ . '/../includes/header.php';
             <button type="button" class="alert-close" data-close-modal>&times;</button>
         </div>
         <p class="text-muted" style="font-size:0.86rem;">
-            Reserve <strong><?= e($product['title']) ?></strong> at <strong><?= format_kes($product['price']) ?></strong>. Payment happens only in person after inspecting the item.
+            Reserve <strong><?= e($product['title']) ?></strong> at <strong><?= format_kes($product['price']) ?></strong>. Meet in public, inspect first, then pay or log M-Pesa on-platform before handover.
         </p>
         <form method="post" action="product.php?id=<?= (int)$product['product_id'] ?>">
             <?= csrf_field() ?>
@@ -546,7 +551,7 @@ require_once __DIR__ . '/../includes/header.php';
             <button type="button" class="alert-close" data-close-modal>&times;</button>
         </div>
         <p class="text-muted" style="font-size:0.86rem;">
-            Proceed to pay <strong><?= format_kes($product['price']) ?></strong> via M-Pesa STK Push for <strong><?= e($product['title']) ?></strong>.
+            Pay <strong><?= format_kes($product['price']) ?></strong> via M-Pesa STK Push for <strong><?= e($product['title']) ?></strong>. Paying on-platform records your order, unlocks the seller&rsquo;s full phone number &amp; 6-digit meetup PIN, and qualifies for buyer reviews.
         </p>
         <form method="post" action="product.php?id=<?= (int)$product['product_id'] ?>">
             <?= csrf_field() ?>
@@ -607,5 +612,20 @@ require_once __DIR__ . '/../includes/header.php';
     </div>
 </div>
 <?php endif; ?>
+
+<div class="lightbox-backdrop" id="galleryLightbox" role="dialog" aria-modal="true" aria-label="Product photo zoom viewer">
+    <button type="button" class="lightbox-close" id="lightboxClose" aria-label="Close photo viewer">&times;</button>
+    <?php if (count($galleryImages) > 1): ?>
+        <button type="button" class="lightbox-nav lightbox-prev" id="lightboxPrev" aria-label="Previous photo">&lsaquo;</button>
+        <button type="button" class="lightbox-nav lightbox-next" id="lightboxNext" aria-label="Next photo">&rsaquo;</button>
+    <?php endif; ?>
+    <div class="lightbox-stage">
+        <img id="lightboxImage" src="<?= e(product_image_url($galleryImages[0])) ?>" alt="<?= e($product['title']) ?>">
+    </div>
+    <div class="lightbox-bar">
+        <span id="lightboxCounter">1 / <?= count($galleryImages) ?></span>
+        <button type="button" class="btn btn-sm btn-outline" id="lightboxZoomToggle" style="color:#fff; border-color:rgba(255,255,255,0.35);">Zoom In</button>
+    </div>
+</div>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

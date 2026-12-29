@@ -43,7 +43,7 @@ declare(strict_types=1);
         <div>
             <h4>Safe Trading Notice &amp; Support</h4>
             <p class="footer-note">
-                Enquiries and meetups are coordinated on-platform; always inspect goods in person at public campus spots before completing payment directly.
+                Keep enquiries on-platform and meet at public campus spots. Pay via M-Pesa on MSU Plug (to unlock seller phone &amp; 6-digit handover PIN), or inspect first and send M-Pesa at the meetup&mdash;never pay off-platform deposits in advance.
             </p>
             <p class="footer-note" style="margin-top:10px;">
                 <a href="safety.php" class="footer-support-link" style="margin-right:12px;">Help &amp; Safety Center</a>

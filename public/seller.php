@@ -53,7 +53,7 @@ $avgRating = $reviewCount > 0
     ? round(array_sum(array_column($reviews, 'rating')) / $reviewCount, 1)
     : null;
 
-$trustScore = seller_trust_score($pdo, $sellerId);
+$trustBreakdown = seller_trust_breakdown($pdo, $sellerId);
 $sellerName = pii_decrypt($seller['full_name']);
 $pageTitle = $sellerName . ' — Seller Storefront';
 require_once __DIR__ . '/../includes/header.php';
@@ -65,7 +65,7 @@ require_once __DIR__ . '/../includes/header.php';
             <div>
                 <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
                     <h1 style="margin:0; font-size:1.5rem;"><?= e($sellerName) ?></h1>
-                    <span class="trust-badge">&#128737; Trust <?= $trustScore ?>/100</span>
+                    <?= render_trust_badge_with_breakdown($trustBreakdown) ?>
                     <?php if ((int)$seller['is_verified'] === 1): ?>
                         <span class="verified-badge">&#10003; Verified Campus Seller</span>
                     <?php endif; ?>

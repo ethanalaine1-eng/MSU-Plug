@@ -86,9 +86,9 @@ $supportTopics = [
             </p>
         </div>
         <div class="card">
-            <h3 style="margin-top:0; font-size:1.05rem; color:var(--primary);">2. Inspect Before Paying</h3>
+            <h3 style="margin-top:0; font-size:1.05rem; color:var(--primary);">2. How M-Pesa &amp; Inspection Work</h3>
             <p class="text-muted" style="margin-bottom:0;">
-                Always test electronics (battery, ports, screen) and inspect textbooks or hostel equipment in person before paying. Do not send advance M-Pesa deposits for unverified listings.
+                Always test electronics and inspect items at a public spot. You can either pay via <strong>M-Pesa STK Push</strong> on MSU Plug (which records your order, unlocks the seller&rsquo;s phone number, and gives you a 6-digit handover PIN) or reserve first, inspect in person, and then pay or log your M-Pesa code on-platform at the meetup. Never send unrecorded off-platform deposits.
             </p>
         </div>
         <div class="card">
@@ -100,7 +100,7 @@ $supportTopics = [
         <div class="card">
             <h3 style="margin-top:0; font-size:1.05rem; color:var(--primary);">4. Check Seller Trust Score</h3>
             <p class="text-muted" style="margin-bottom:0;">
-                Look for the <strong>Verified</strong> badge and <strong>Trust XX/100</strong> score on listings and seller storefronts, reflecting verified accounts, completed meetups, and buyer ratings.
+                Tap any <strong>Trust XX/100</strong> badge on a listing or seller storefront to view its full breakdown: confirmed student email, admin seller verification, completed M-Pesa orders, verified buyer reviews, and chat response rate.
             </p>
         </div>
     </div>
