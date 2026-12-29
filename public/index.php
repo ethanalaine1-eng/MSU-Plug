@@ -196,31 +196,70 @@ foreach ($dealsList as $pThumb) {
 </section>
 <?php endif; ?>
 
-<?php if (!$hideHeroAndDeals && ($hasAdminPromos || count($dealsList) >= 3)): ?>
+<?php if (!$hideHeroAndDeals && ($hasAdminPromos || !empty($dealsList))): ?>
 <div class="container section-block" id="dealsBannerSection" style="padding-top:1.35rem; padding-bottom:0;">
-    <?php if ($hasAdminPromos): ?>
-        <div class="promo-carousel" id="promoCarousel" aria-label="Campus Offers &amp; Deals">
-            <div class="promo-slide active" style="background:linear-gradient(120deg, #6d0e14 0%, #9b1b24 55%, #4a0a0e 100%);">
-                <div class="promo-slide-inner" style="display:flex; align-items:center; justify-content:space-between; gap:1.5rem; width:100%; max-width:none;">
-                    <div>
-                        <span class="promo-kicker">MSU PLUG DEALS</span>
-                        <h2 class="promo-headline">CAMPUS CLEARANCE</h2>
-                        <p class="promo-sub">
-                            <?= $maxDiscountPct > 0 ? "UP TO {$maxDiscountPct}% OFF CAMPUS PICKS" : 'LIMITED CAMPUS OFFERS' ?>
-                        </p>
-                        <a href="index.php?deals=1#resultsGrid" class="btn promo-cta">Shop Deals &rarr;</a>
-                    </div>
-                    <?php if (!empty($promoThumbs)): ?>
-                        <div class="promo-thumbs" aria-hidden="true" style="display:flex; gap:0.65rem; flex-wrap:wrap;">
-                            <?php foreach ($promoThumbs as $thumbUrl): ?>
-                                <img src="<?= e($thumbUrl) ?>" alt="" style="width:82px; height:82px; object-fit:cover; border-radius:10px; border:2px solid rgba(255,255,255,0.45);">
-                            <?php endforeach; ?>
-                        </div>
-                    <?php endif; ?>
+    <div class="promo-carousel" id="promoCarousel" aria-label="Campus Offers &amp; Deals">
+        <div class="promo-slide active" style="background:linear-gradient(120deg, #6d0e14 0%, #9b1b24 55%, #4a0a0e 100%);">
+            <div class="promo-slide-inner" style="display:flex; align-items:center; justify-content:space-between; gap:1.5rem; width:100%; max-width:none;">
+                <div>
+                    <span class="promo-kicker">MSU PLUG DEALS</span>
+                    <h2 class="promo-headline">CAMPUS CLEARANCE</h2>
+                    <p class="promo-sub">
+                        <?= $maxDiscountPct > 0 ? "UP TO {$maxDiscountPct}% OFF CAMPUS PICKS" : 'LIMITED CAMPUS OFFERS &amp; DEALS' ?>
+                    </p>
+                    <a href="<?= $hasAdminPromos ? 'index.php?deals=1#resultsGrid' : '#resultsGrid' ?>" class="btn promo-cta">Shop Deals &rarr;</a>
                 </div>
+                <?php if (!empty($promoThumbs)): ?>
+                    <div class="promo-thumbs" aria-hidden="true" style="display:flex; gap:0.65rem; flex-wrap:wrap;">
+                        <?php foreach ($promoThumbs as $thumbUrl): ?>
+                            <img src="<?= e($thumbUrl) ?>" alt="" style="width:82px; height:82px; object-fit:cover; border-radius:10px; border:2px solid rgba(255,255,255,0.45);">
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
             </div>
         </div>
-    <?php endif; ?>
+        <div class="promo-slide" style="background:linear-gradient(120deg, #113a2b 0%, #1d5c45 55%, #0b281d 100%);">
+            <div class="promo-slide-inner" style="display:flex; align-items:center; justify-content:space-between; gap:1.5rem; width:100%; max-width:none;">
+                <div>
+                    <span class="promo-kicker">FLASH OFFERS</span>
+                    <h2 class="promo-headline">SEMESTER DEALS</h2>
+                    <p class="promo-sub">TEXTBOOKS, ELECTRONICS, FASHION &amp; HOSTEL GEAR</p>
+                    <a href="index.php?sort=discount#resultsGrid" class="btn promo-cta">Explore Offers &rarr;</a>
+                </div>
+                <?php if (!empty($promoThumbs)): ?>
+                    <div class="promo-thumbs" aria-hidden="true" style="display:flex; gap:0.65rem; flex-wrap:wrap;">
+                        <?php foreach ($promoThumbs as $thumbUrl): ?>
+                            <img src="<?= e($thumbUrl) ?>" alt="" style="width:82px; height:82px; object-fit:cover; border-radius:10px; border:2px solid rgba(255,255,255,0.45);">
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+            </div>
+        </div>
+        <div class="promo-slide" style="background:linear-gradient(120deg, #9a4a0a 0%, #c86414 55%, #6d3305 100%);">
+            <div class="promo-slide-inner" style="display:flex; align-items:center; justify-content:space-between; gap:1.5rem; width:100%; max-width:none;">
+                <div>
+                    <span class="promo-kicker">NAME YOUR PRICE</span>
+                    <h2 class="promo-headline">MAKE AN OFFER</h2>
+                    <p class="promo-sub">SEND OFFERS TO SELLERS &amp; PAY SAFELY WITH M-PESA</p>
+                    <a href="#resultsGrid" class="btn promo-cta">Browse Listings &rarr;</a>
+                </div>
+                <?php if (!empty($promoThumbs)): ?>
+                    <div class="promo-thumbs" aria-hidden="true" style="display:flex; gap:0.65rem; flex-wrap:wrap;">
+                        <?php foreach ($promoThumbs as $thumbUrl): ?>
+                            <img src="<?= e($thumbUrl) ?>" alt="" style="width:82px; height:82px; object-fit:cover; border-radius:10px; border:2px solid rgba(255,255,255,0.45);">
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+            </div>
+        </div>
+        <button type="button" class="promo-nav promo-prev" data-promo-step="-1" aria-label="Previous promo slide">&lsaquo;</button>
+        <button type="button" class="promo-nav promo-next" data-promo-step="1" aria-label="Next promo slide">&rsaquo;</button>
+        <div class="promo-dots" id="promoDots">
+            <button type="button" class="promo-dot active" data-promo-goto="0" aria-label="Slide 1"></button>
+            <button type="button" class="promo-dot" data-promo-goto="1" aria-label="Slide 2"></button>
+            <button type="button" class="promo-dot" data-promo-goto="2" aria-label="Slide 3"></button>
+        </div>
+    </div>
 
     <?php if (count($dealsList) >= 2): ?>
         <div class="deals-shelf <?= $hasAdminPromos ? 'mt-2' : '' ?>">
