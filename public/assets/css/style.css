@@ -694,9 +694,15 @@ img {
 
 .category-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 0.85rem;
-    margin-bottom: 2rem;
+    margin-bottom: 1.5rem;
+}
+
+@media (max-width: 860px) {
+    .category-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
 
 .cat-tile {
@@ -3229,8 +3235,14 @@ img {
     color: #ffffff;
     font-size: 0.72rem;
     font-weight: 800;
-    padding: 0.16rem 0.45rem;
+    padding: 0.2rem 0.5rem;
     border-radius: 6px;
+}
+
+.product-thumb .discount-pill {
+    left: auto;
+    right: 0.65rem;
+    top: 0.65rem;
 }
 
 .discount-pill.promo {

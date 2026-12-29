@@ -297,6 +297,17 @@ foreach ($dealsList as $pThumb) {
 <?php endif; ?>
 
 <div class="container section-block" id="catalog">
+    <?php if ($dealsOnly): ?>
+        <div class="card mb-2" style="background:linear-gradient(120deg, #6d0e14 0%, #9b1b24 100%); color:#fff; border:none; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+            <div>
+                <span class="promo-kicker">MSU PLUG DEALS</span>
+                <h2 style="margin:0.3rem 0 0.15rem; color:#fff; font-size:1.35rem;">Active Campus Deals &amp; Discounts</h2>
+                <p style="margin:0; font-size:0.86rem; color:rgba(255,255,255,0.88);">Discounted listings and featured offers verified by MSU Plug.</p>
+            </div>
+            <a href="index.php#catalog" class="btn btn-sm promo-cta">&larr; View All Listings</a>
+        </div>
+    <?php endif; ?>
+
     <div class="section-head">
         <h2>Browse by category</h2>
         <?php if ($category > 0 || $q !== '' || $location !== '' || $condition !== '' || $dealsOnly): ?>
