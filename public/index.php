@@ -20,6 +20,8 @@ $minPrice  = trim((string)($_GET['min_price'] ?? ''));
 $maxPrice  = trim((string)($_GET['max_price'] ?? ''));
 $status    = trim((string)($_GET['status'] ?? 'active_only'));
 $sort      = trim((string)($_GET['sort'] ?? 'newest'));
+$page      = max(1, (int)($_GET['page'] ?? 1));
+$perPage   = 12;
 
 $where = ["p.status != 'removed'"];
 $params = [];
@@ -63,18 +65,34 @@ if ($maxPrice !== '' && is_numeric($maxPrice)) {
 }
 
 $orderBy = match ($sort) {
-    'price_asc'  => 'p.price ASC, p.created_at DESC',
-    'price_desc' => 'p.price DESC, p.created_at DESC',
-    default      => 'p.created_at DESC, p.product_id DESC',
+    'price_asc'  => 'p.price ASC, COALESCE(p.bumped_at, p.created_at) DESC',
+    'price_desc' => 'p.price DESC, COALESCE(p.bumped_at, p.created_at) DESC',
+    default      => 'COALESCE(p.bumped_at, p.created_at) DESC, p.product_id DESC',
 };
+
+$whereSql = implode(' AND ', $where) . " AND u.status = 'active'";
+$countStmt = $pdo->prepare(
+    "SELECT COUNT(*) FROM products p
+     JOIN categories c ON p.category_id = c.category_id
+     JOIN users u ON p.seller_id = u.user_id
+     WHERE {$whereSql}"
+);
+$countStmt->execute($params);
+$totalMatches = (int)$countStmt->fetchColumn();
+$totalPages = max(1, (int)ceil($totalMatches / $perPage));
+if ($page > $totalPages) {
+    $page = $totalPages;
+}
+$offset = ($page - 1) * $perPage;
 
 $sql = "SELECT p.*, c.category_name, u.full_name AS seller_name, u.is_verified AS seller_verified,
                (SELECT COUNT(*) FROM product_images pi WHERE pi.product_id = p.product_id) AS photo_count
         FROM products p
         JOIN categories c ON p.category_id = c.category_id
         JOIN users u ON p.seller_id = u.user_id
-        WHERE " . implode(' AND ', $where) . " AND u.status = 'active'
-        ORDER BY {$orderBy}";
+        WHERE {$whereSql}
+        ORDER BY {$orderBy}
+        LIMIT {$perPage} OFFSET {$offset}";
 
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
@@ -298,12 +316,17 @@ require_once __DIR__ . '/../includes/header.php';
             <div class="results-bar">
                 <div>
                     <h2>
-                        <?= count($products) ?> Listing<?= count($products) === 1 ? '' : 's' ?> Found
+                        <?= $totalMatches ?> Listing<?= $totalMatches === 1 ? '' : 's' ?> Found
                         <?php if ($q !== ''): ?>
                             <small class="text-muted" style="font-family:var(--font-sans); font-weight:400;">for &ldquo;<?= e($q) ?>&rdquo;</small>
                         <?php endif; ?>
                     </h2>
-                    <span class="text-muted" style="font-size:0.84rem;">Meet at public campus spots &amp; inspect before paying.</span>
+                    <span class="text-muted" style="font-size:0.84rem;">
+                        <?php if ($totalPages > 1): ?>
+                            Page <?= $page ?> of <?= $totalPages ?> &bull;
+                        <?php endif; ?>
+                        Meet at public campus spots &amp; inspect before paying.
+                    </span>
                 </div>
                 <form action="index.php#catalog" method="get" class="results-sort-form" style="display:flex; align-items:center; gap:0.55rem; flex-wrap:wrap;">
                     <button type="button" class="btn btn-outline btn-sm" id="filterToggleBtn" data-toggle-filters data-active-count="<?= $activeFilterCount ?>" aria-expanded="false" aria-controls="filterCard">
@@ -375,6 +398,39 @@ require_once __DIR__ . '/../includes/header.php';
                         </article>
                     <?php endforeach; ?>
                 </div>
+
+                <?php if ($totalPages > 1): ?>
+                    <?php
+                    $pageBaseParams = array_filter([
+                        'q'         => $q !== '' ? $q : null,
+                        'category'  => $category > 0 ? $category : null,
+                        'location'  => $location !== '' ? $location : null,
+                        'condition' => $condition !== '' ? $condition : null,
+                        'min_price' => $minPrice !== '' ? $minPrice : null,
+                        'max_price' => $maxPrice !== '' ? $maxPrice : null,
+                        'status'    => $status !== 'active_only' ? $status : null,
+                        'sort'      => $sort !== 'newest' ? $sort : null,
+                    ], static fn($v) => $v !== null);
+                    $buildPageUrl = static function (int $targetPage) use ($pageBaseParams): string {
+                        $p = $pageBaseParams;
+                        if ($targetPage > 1) {
+                            $p['page'] = $targetPage;
+                        }
+                        return 'index.php' . (!empty($p) ? '?' . http_build_query($p) : '') . '#resultsGrid';
+                    };
+                    ?>
+                    <nav class="pagination-bar" aria-label="Listings pages">
+                        <?php if ($page > 1): ?>
+                            <a href="<?= e($buildPageUrl($page - 1)) ?>" class="page-btn">&larr; Prev</a>
+                        <?php endif; ?>
+                        <?php for ($pn = max(1, $page - 2); $pn <= min($totalPages, $page + 2); $pn++): ?>
+                            <a href="<?= e($buildPageUrl($pn)) ?>" class="page-btn <?= $pn === $page ? 'active' : '' ?>"><?= $pn ?></a>
+                        <?php endfor; ?>
+                        <?php if ($page < $totalPages): ?>
+                            <a href="<?= e($buildPageUrl($page + 1)) ?>" class="page-btn">Next &rarr;</a>
+                        <?php endif; ?>
+                    </nav>
+                <?php endif; ?>
             <?php endif; ?>
         </section>
     </div>

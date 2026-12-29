@@ -160,8 +160,9 @@ function get_user_notifications(PDO $pdo, int $userId, string $role = 'buyer'): 
         }
     }
 
-    // 3. Admin pending reports
+    // 3. Admin pending reports & verification requests
     $pendingReports = 0;
+    $pendingVerifications = 0;
     if ($role === 'admin') {
         $pendingReports = (int)$pdo->query("SELECT COUNT(*) FROM reports WHERE status = 'pending'")->fetchColumn();
         if ($pendingReports > 0) {
@@ -174,14 +175,25 @@ function get_user_notifications(PDO $pdo, int $userId, string $role = 'buyer'): 
                 'time'  => 'Moderation',
             ];
         }
+        $pendingVerifications = (int)$pdo->query("SELECT COUNT(*) FROM verification_requests WHERE status = 'pending'")->fetchColumn();
+        if ($pendingVerifications > 0) {
+            $items[] = [
+                'id'    => "admin-verify-{$pendingVerifications}",
+                'type'  => 'admin',
+                'title' => 'Seller Verification Requests',
+                'body'  => "{$pendingVerifications} seller verification request" . ($pendingVerifications === 1 ? '' : 's') . ' pending review.',
+                'url'   => 'admin.php?tab=users',
+                'time'  => 'Moderation',
+            ];
+        }
     }
 
-    $totalCount = $orderAlertsCount + $unreadMessages + $pendingReports;
+    $totalCount = $orderAlertsCount + $unreadMessages + $pendingReports + $pendingVerifications;
 
     return [
         'unread_messages' => $unreadMessages,
         'order_alerts'    => $orderAlertsCount,
-        'pending_reports' => $pendingReports,
+        'pending_reports' => $pendingReports + $pendingVerifications,
         'total'           => $totalCount,
         'items'           => array_slice($items, 0, 10),
     ];

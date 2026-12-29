@@ -65,6 +65,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
+    if ($action === 'review_verification_request') {
+        $reqId = (int)($_POST['request_id'] ?? 0);
+        $decision = (string)($_POST['decision'] ?? '');
+        $adminNote = mb_substr(trim((string)($_POST['admin_note'] ?? '')), 0, 255);
+        $reqStmt = $pdo->prepare("SELECT * FROM verification_requests WHERE request_id = ? AND status = 'pending' LIMIT 1");
+        $reqStmt->execute([$reqId]);
+        $vr = $reqStmt->fetch();
+
+        if ($vr && in_array($decision, ['approve', 'reject'], true)) {
+            $nowUtc = gmdate('Y-m-d H:i:s');
+            if ($decision === 'approve') {
+                $pdo->prepare('UPDATE users SET is_verified = 1 WHERE user_id = ?')->execute([(int)$vr['user_id']]);
+                $pdo->prepare("UPDATE verification_requests SET status = 'approved', admin_note = ?, reviewed_at = ? WHERE request_id = ?")
+                    ->execute([$adminNote !== '' ? $adminNote : null, $nowUtc, $reqId]);
+                set_flash('success', 'Seller verification approved and Verified badge granted.');
+            } else {
+                $pdo->prepare("UPDATE verification_requests SET status = 'rejected', admin_note = ?, reviewed_at = ? WHERE request_id = ?")
+                    ->execute([$adminNote !== '' ? $adminNote : null, $nowUtc, $reqId]);
+                set_flash('info', 'Verification request declined.');
+            }
+        }
+    }
+
     if ($action === 'toggle_user_status') {
         $targetId = (int)($_POST['user_id'] ?? 0);
         if ($targetId === (int)$admin['user_id']) {
@@ -184,6 +207,14 @@ if ($yTop < 4) {
 }
 
 $allUsers = $pdo->query("SELECT * FROM users ORDER BY CASE WHEN role = 'admin' THEN 1 ELSE 0 END, created_at DESC")->fetchAll();
+
+$pendingVerifyRequests = $pdo->query(
+    "SELECT vr.*, u.full_name, u.email, u.campus_location
+     FROM verification_requests vr
+     JOIN users u ON vr.user_id = u.user_id
+     WHERE vr.status = 'pending'
+     ORDER BY vr.created_at ASC"
+)->fetchAll();
 
 $allProducts = $pdo->query(
     "SELECT p.*, c.category_name, u.full_name AS seller_name
@@ -345,6 +376,53 @@ require_once __DIR__ . '/../includes/header.php';
     </div>
 
     <?php if ($tab === 'users'): ?>
+        <?php if (!empty($pendingVerifyRequests)): ?>
+            <div class="card mb-2" style="border-color:#b7d7c7; background:var(--primary-light);">
+                <h2 style="margin:0 0 0.75rem; font-size:1.1rem;">Pending Seller Verification Requests (<?= count($pendingVerifyRequests) ?>)</h2>
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Applicant</th>
+                                <th>Campus Reference</th>
+                                <th>Details</th>
+                                <th>Submitted</th>
+                                <th>Decision</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($pendingVerifyRequests as $vr): ?>
+                                <tr>
+                                    <td>
+                                        <strong><?= e_pii($vr['full_name']) ?></strong>
+                                        <div class="text-muted" style="font-size:0.78rem;"><?= e_pii($vr['email']) ?> &bull; <?= e($vr['campus_location']) ?></div>
+                                    </td>
+                                    <td>
+                                        <code><?= e($vr['campus_ref']) ?></code>
+                                        <?php if (!empty($vr['business_name'])): ?>
+                                            <div class="text-muted" style="font-size:0.78rem;">Shop: <?= e($vr['business_name']) ?></div>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="text-muted" style="font-size:0.84rem;"><?= !empty($vr['notes']) ? e($vr['notes']) : 'No extra notes' ?></td>
+                                    <td class="text-muted" style="font-size:0.82rem;"><?= e(time_ago((string)$vr['created_at'])) ?></td>
+                                    <td>
+                                        <form method="post" action="admin.php" style="display:flex; gap:0.4rem; flex-wrap:wrap; margin:0;">
+                                            <?= csrf_field() ?>
+                                            <input type="hidden" name="tab" value="users">
+                                            <input type="hidden" name="action" value="review_verification_request">
+                                            <input type="hidden" name="request_id" value="<?= (int)$vr['request_id'] ?>">
+                                            <button type="submit" name="decision" value="approve" class="btn btn-sm btn-primary">Approve &amp; Verify</button>
+                                            <button type="submit" name="decision" value="reject" class="btn btn-sm btn-outline">Decline</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        <?php endif; ?>
+
         <div class="user-list-card">
             <?php foreach ($allUsers as $u): ?>
                 <?php $isSelf = (int)$u['user_id'] === (int)$admin['user_id']; ?>

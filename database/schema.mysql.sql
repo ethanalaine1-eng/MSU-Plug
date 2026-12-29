@@ -42,8 +42,7 @@ CREATE TABLE IF NOT EXISTS products (
     status ENUM('available', 'reserved', 'sold', 'removed') NOT NULL DEFAULT 'available',
     stock_qty INT NOT NULL DEFAULT 1,
     is_negotiable TINYINT(1) NOT NULL DEFAULT 1,
-    compare_price DECIMAL(10, 2) NULL,
-    deal_label VARCHAR(40) NULL,
+    bumped_at DATETIME NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_products_seller FOREIGN KEY (seller_id) REFERENCES users(user_id) ON DELETE CASCADE,
     CONSTRAINT fk_products_category FOREIGN KEY (category_id) REFERENCES categories(category_id) ON DELETE RESTRICT,
@@ -217,22 +216,16 @@ CREATE TABLE IF NOT EXISTS user_blocks (
     INDEX idx_block_pair (blocker_id, blocked_id)
 ) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS offers (
-    offer_id INT AUTO_INCREMENT PRIMARY KEY,
-    product_id INT NOT NULL,
-    buyer_id INT NOT NULL,
-    seller_id INT NOT NULL,
-    offered_price DECIMAL(10, 2) NOT NULL,
-    counter_price DECIMAL(10, 2) NULL,
-    meetup_location VARCHAR(120) NOT NULL DEFAULT 'Main Gate / Student Center',
-    note TEXT NULL,
-    status ENUM('pending', 'countered', 'accepted', 'declined', 'cancelled') NOT NULL DEFAULT 'pending',
-    order_id INT NULL,
+CREATE TABLE IF NOT EXISTS verification_requests (
+    request_id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    campus_ref VARCHAR(120) NOT NULL,
+    business_name VARCHAR(120) NULL,
+    notes TEXT NULL,
+    status ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
+    admin_note VARCHAR(255) NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    CONSTRAINT fk_offer_product FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE,
-    CONSTRAINT fk_offer_buyer FOREIGN KEY (buyer_id) REFERENCES users(user_id) ON DELETE CASCADE,
-    CONSTRAINT fk_offer_seller FOREIGN KEY (seller_id) REFERENCES users(user_id) ON DELETE CASCADE,
-    INDEX idx_offer_seller (seller_id, status),
-    INDEX idx_offer_buyer (buyer_id, status)
+    reviewed_at DATETIME NULL,
+    CONSTRAINT fk_verify_req_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    INDEX idx_verify_req_status (status, created_at)
 ) ENGINE=InnoDB;

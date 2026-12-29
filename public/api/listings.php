@@ -44,7 +44,7 @@ $sql = "SELECT p.product_id, p.title, p.price, p.product_condition, p.location, 
         JOIN categories c ON p.category_id = c.category_id
         JOIN users u ON p.seller_id = u.user_id
         WHERE " . implode(' AND ', $where) . "
-        ORDER BY p.created_at DESC LIMIT 50";
+        ORDER BY COALESCE(p.bumped_at, p.created_at) DESC, p.product_id DESC LIMIT 50";
 
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);

@@ -218,8 +218,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 set_flash('warning', 'Complete M-Pesa payment (or log in-person cash in Orders) before confirming the meetup.');
                 redirect_to('mpesa_pay.php?order_id=' . $ordId);
             }
-            $pdo->prepare("UPDATE orders SET status = 'completed' WHERE order_id = ?")->execute([$ordId]);
-            set_flash('success', 'Meetup confirmed! You can now rate the seller from your Orders page.');
+            $stockRes = complete_order_and_update_stock($pdo, $ordId);
+            $stockNote = $stockRes['marked_sold'] ? ' Listing automatically marked Sold.' : '';
+            set_flash('success', 'Meetup confirmed!' . $stockNote . ' You can now rate the seller from your Orders page.');
         }
         redirect_to('product.php?id=' . $productId);
     }

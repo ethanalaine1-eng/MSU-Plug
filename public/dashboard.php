@@ -20,7 +20,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
     $productId = (int)($_POST['product_id'] ?? 0);
 
-    $ownerCheck = $pdo->prepare('SELECT seller_id, title FROM products WHERE product_id = ? LIMIT 1');
+    $ownerCheck = $pdo->prepare('SELECT seller_id, title, status, bumped_at FROM products WHERE product_id = ? LIMIT 1');
     $ownerCheck->execute([$productId]);
     $item = $ownerCheck->fetch();
 
@@ -39,6 +39,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect_to('dashboard.php');
     }
 
+    if ($action === 'bump_listing') {
+        if ($item['status'] !== 'available') {
+            set_flash('warning', 'Only available listings can be bumped to the top.');
+            redirect_to('dashboard.php');
+        }
+        $lastBumpTs = !empty($item['bumped_at']) ? db_timestamp((string)$item['bumped_at']) : false;
+        if ($lastBumpTs !== false && (time() - $lastBumpTs) < 86400) {
+            $hoursLeft = max(1, (int)ceil((86400 - (time() - $lastBumpTs)) / 3600));
+            set_flash('warning', "You can bump \"{$item['title']}\" again in {$hoursLeft} hour(s).");
+            redirect_to('dashboard.php');
+        }
+        $pdo->prepare('UPDATE products SET bumped_at = ? WHERE product_id = ?')->execute([gmdate('Y-m-d H:i:s'), $productId]);
+        set_flash('success', '"' . $item['title'] . '" bumped to the top of Browse!');
+        redirect_to('dashboard.php');
+    }
+
     if ($action === 'delete_listing') {
         $del = $pdo->prepare("UPDATE products SET status = 'removed' WHERE product_id = ?");
         $del->execute([$productId]);
@@ -53,7 +69,7 @@ $listingsStmt = $pdo->prepare(
      FROM products p
      JOIN categories c ON p.category_id = c.category_id
      WHERE p.seller_id = ? AND p.status != 'removed'
-     ORDER BY p.created_at DESC"
+     ORDER BY COALESCE(p.bumped_at, p.created_at) DESC, p.product_id DESC"
 );
 $listingsStmt->execute([$userId]);
 $listings = $listingsStmt->fetchAll();
@@ -165,7 +181,21 @@ require_once __DIR__ . '/../includes/header.php';
                                     <a href="messages.php"><?= (int)$item['inquiry_count'] ?> enquiry(s)</a>
                                 </td>
                                 <td>
+                                    <?php
+                                    $bumpTs = !empty($item['bumped_at']) ? db_timestamp((string)$item['bumped_at']) : false;
+                                    $bumpCooldown = ($bumpTs !== false && (time() - $bumpTs) < 86400);
+                                    ?>
                                     <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+                                        <?php if ($item['status'] === 'available'): ?>
+                                            <form method="post" action="dashboard.php" style="margin:0;">
+                                                <?= csrf_field() ?>
+                                                <input type="hidden" name="action" value="bump_listing">
+                                                <input type="hidden" name="product_id" value="<?= (int)$item['product_id'] ?>">
+                                                <button type="submit" class="btn btn-sm btn-outline" <?= $bumpCooldown ? 'disabled title="Available again 24h after last bump"' : '' ?>>
+                                                    <?= $bumpCooldown ? 'Bumped' : 'Bump to Top' ?>
+                                                </button>
+                                            </form>
+                                        <?php endif; ?>
                                         <a href="listing_form.php?id=<?= (int)$item['product_id'] ?>" class="btn btn-sm btn-outline">Edit</a>
                                         <form method="post" action="dashboard.php" data-confirm="Remove this listing from the marketplace?">
                                             <?= csrf_field() ?>

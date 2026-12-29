@@ -89,14 +89,8 @@ function get_db(): PDO
         if (!$pdo->query("SHOW COLUMNS FROM products LIKE 'stock_qty'")->fetch()) {
             $pdo->exec("ALTER TABLE products ADD COLUMN stock_qty INT NOT NULL DEFAULT 1 AFTER status");
         }
-        if (!$pdo->query("SHOW COLUMNS FROM products LIKE 'is_negotiable'")->fetch()) {
-            $pdo->exec("ALTER TABLE products ADD COLUMN is_negotiable TINYINT(1) NOT NULL DEFAULT 1 AFTER stock_qty");
-        }
-        if (!$pdo->query("SHOW COLUMNS FROM products LIKE 'compare_price'")->fetch()) {
-            $pdo->exec("ALTER TABLE products ADD COLUMN compare_price DECIMAL(10, 2) NULL AFTER is_negotiable");
-        }
-        if (!$pdo->query("SHOW COLUMNS FROM products LIKE 'deal_label'")->fetch()) {
-            $pdo->exec("ALTER TABLE products ADD COLUMN deal_label VARCHAR(40) NULL AFTER compare_price");
+        if (!$pdo->query("SHOW COLUMNS FROM products LIKE 'bumped_at'")->fetch()) {
+            $pdo->exec("ALTER TABLE products ADD COLUMN bumped_at DATETIME NULL AFTER stock_qty");
         }
         if (!$pdo->query("SHOW COLUMNS FROM reports LIKE 'reported_user_id'")->fetch()) {
             $pdo->exec("ALTER TABLE reports ADD COLUMN reported_user_id INT NULL AFTER product_id");
@@ -131,24 +125,18 @@ function get_db(): PDO
             ) ENGINE=InnoDB"
         );
         $pdo->exec(
-            "CREATE TABLE IF NOT EXISTS offers (
-                offer_id INT AUTO_INCREMENT PRIMARY KEY,
-                product_id INT NOT NULL,
-                buyer_id INT NOT NULL,
-                seller_id INT NOT NULL,
-                offered_price DECIMAL(10, 2) NOT NULL,
-                counter_price DECIMAL(10, 2) NULL,
-                meetup_location VARCHAR(120) NOT NULL DEFAULT 'Main Gate / Student Center',
-                note TEXT NULL,
-                status ENUM('pending', 'countered', 'accepted', 'declined', 'cancelled') NOT NULL DEFAULT 'pending',
-                order_id INT NULL,
+            "CREATE TABLE IF NOT EXISTS verification_requests (
+                request_id INT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL,
+                campus_ref VARCHAR(120) NOT NULL,
+                business_name VARCHAR(120) NULL,
+                notes TEXT NULL,
+                status ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
+                admin_note VARCHAR(255) NULL,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-                CONSTRAINT fk_offer_product FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE,
-                CONSTRAINT fk_offer_buyer FOREIGN KEY (buyer_id) REFERENCES users(user_id) ON DELETE CASCADE,
-                CONSTRAINT fk_offer_seller FOREIGN KEY (seller_id) REFERENCES users(user_id) ON DELETE CASCADE,
-                INDEX idx_offer_seller (seller_id, status),
-                INDEX idx_offer_buyer (buyer_id, status)
+                reviewed_at DATETIME NULL,
+                CONSTRAINT fk_verify_req_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+                INDEX idx_verify_req_status (status, created_at)
             ) ENGINE=InnoDB"
         );
 
@@ -307,14 +295,8 @@ function get_db(): PDO
         if (!in_array('stock_qty', $prodColNames, true)) {
             $pdo->exec("ALTER TABLE products ADD COLUMN stock_qty INTEGER NOT NULL DEFAULT 1");
         }
-        if (!in_array('is_negotiable', $prodColNames, true)) {
-            $pdo->exec("ALTER TABLE products ADD COLUMN is_negotiable INTEGER NOT NULL DEFAULT 1");
-        }
-        if (!in_array('compare_price', $prodColNames, true)) {
-            $pdo->exec("ALTER TABLE products ADD COLUMN compare_price REAL");
-        }
-        if (!in_array('deal_label', $prodColNames, true)) {
-            $pdo->exec("ALTER TABLE products ADD COLUMN deal_label TEXT");
+        if (!in_array('bumped_at', $prodColNames, true)) {
+            $pdo->exec("ALTER TABLE products ADD COLUMN bumped_at DATETIME");
         }
         $repCols = $pdo->query('PRAGMA table_info(reports)')->fetchAll();
         $repColNames = array_map(static fn(array $c): string => (string)($c['name'] ?? ''), $repCols);
@@ -349,22 +331,17 @@ function get_db(): PDO
             )"
         );
         $pdo->exec(
-            "CREATE TABLE IF NOT EXISTS offers (
-                offer_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                product_id INTEGER NOT NULL,
-                buyer_id INTEGER NOT NULL,
-                seller_id INTEGER NOT NULL,
-                offered_price REAL NOT NULL,
-                counter_price REAL,
-                meetup_location TEXT NOT NULL DEFAULT 'Main Gate / Student Center',
-                note TEXT,
-                status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'countered', 'accepted', 'declined', 'cancelled')),
-                order_id INTEGER,
+            "CREATE TABLE IF NOT EXISTS verification_requests (
+                request_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                campus_ref TEXT NOT NULL,
+                business_name TEXT,
+                notes TEXT,
+                status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+                admin_note TEXT,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE,
-                FOREIGN KEY (buyer_id) REFERENCES users(user_id) ON DELETE CASCADE,
-                FOREIGN KEY (seller_id) REFERENCES users(user_id) ON DELETE CASCADE
+                reviewed_at DATETIME,
+                FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
             )"
         );
     }
@@ -392,5 +369,5 @@ function cleanup_orphaned_records(PDO $pdo): void
     $pdo->exec('DELETE FROM email_verifications WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = email_verifications.user_id)');
     $pdo->exec('DELETE FROM password_resets WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = password_resets.user_id)');
     $pdo->exec('DELETE FROM user_blocks WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = user_blocks.blocker_id) OR NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = user_blocks.blocked_id)');
-    $pdo->exec('DELETE FROM offers WHERE NOT EXISTS (SELECT 1 FROM products p WHERE p.product_id = offers.product_id) OR NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = offers.buyer_id) OR NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = offers.seller_id)');
+    $pdo->exec('DELETE FROM verification_requests WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = verification_requests.user_id)');
 }

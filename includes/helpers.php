@@ -637,6 +637,65 @@ function is_chat_blocked(PDO $pdo, int $viewerId, int $otherId): array
     ];
 }
 
+/**
+ * Completes a paid meetup order and decrements product stock_qty automatically
+ * (marks the listing 'sold' only once the last unit is sold).
+ */
+function complete_order_and_update_stock(PDO $pdo, int $orderId): array
+{
+    $ordStmt = $pdo->prepare(
+        'SELECT o.order_id, o.product_id, o.status, p.stock_qty, p.status AS product_status
+         FROM orders o
+         JOIN products p ON o.product_id = p.product_id
+         WHERE o.order_id = ? LIMIT 1'
+    );
+    $ordStmt->execute([$orderId]);
+    $row = $ordStmt->fetch();
+    if (!$row) {
+        return ['ok' => false, 'marked_sold' => false, 'remaining_stock' => 0];
+    }
+    if ((string)$row['status'] === 'completed') {
+        return [
+            'ok' => true,
+            'marked_sold' => ((string)$row['product_status'] === 'sold'),
+            'remaining_stock' => max(0, (int)($row['stock_qty'] ?? 0)),
+        ];
+    }
+
+    $inTx = $pdo->inTransaction();
+    if (!$inTx) {
+        $pdo->beginTransaction();
+    }
+    try {
+        $pdo->prepare("UPDATE orders SET status = 'completed' WHERE order_id = ?")->execute([$orderId]);
+
+        $currentStock = max(0, (int)($row['stock_qty'] ?? 1));
+        $markedSold = false;
+        $remaining = 0;
+
+        if ($currentStock > 1) {
+            $remaining = $currentStock - 1;
+            $pdo->prepare('UPDATE products SET stock_qty = ? WHERE product_id = ?')
+                ->execute([$remaining, (int)$row['product_id']]);
+        } else {
+            $markedSold = true;
+            $remaining = 0;
+            $pdo->prepare("UPDATE products SET stock_qty = 0, status = 'sold' WHERE product_id = ? AND status != 'removed'")
+                ->execute([(int)$row['product_id']]);
+        }
+
+        if (!$inTx) {
+            $pdo->commit();
+        }
+        return ['ok' => true, 'marked_sold' => $markedSold, 'remaining_stock' => $remaining];
+    } catch (Throwable $e) {
+        if (!$inTx && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        return ['ok' => false, 'marked_sold' => false, 'remaining_stock' => (int)($row['stock_qty'] ?? 1)];
+    }
+}
+
 function redirect_to(string $url): never
 {
     if (session_status() === PHP_SESSION_ACTIVE) {

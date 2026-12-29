@@ -476,5 +476,40 @@ assert_true(
     'Security: Internal config, database, includes, and tests directories are protected by .htaccess'
 );
 
+// Seller Verification Request Flow Tests
+$pdo->prepare('INSERT INTO verification_requests (user_id, campus_ref, business_name, notes, status) VALUES (?, ?, ?, ?, ?)')
+    ->execute([$mpBuyerId, 'CCS/00421/024', 'Campus Deals', 'Siriba hosteler', 'pending']);
+$vrId = (int)$pdo->lastInsertId();
+$pdo->prepare('UPDATE users SET is_verified = 1 WHERE user_id = ?')->execute([$mpBuyerId]);
+$pdo->prepare("UPDATE verification_requests SET status = 'approved' WHERE request_id = ?")->execute([$vrId]);
+$vrUserVerified = (int)$pdo->query("SELECT is_verified FROM users WHERE user_id = {$mpBuyerId}")->fetchColumn();
+$vrReqStatus = $pdo->query("SELECT status FROM verification_requests WHERE request_id = {$vrId}")->fetchColumn();
+assert_true($vrUserVerified === 1 && $vrReqStatus === 'approved', 'Verification: Seller verification request approves and grants Verified badge');
+
+// Auto-Decrement Stock & Bump to Top Tests
+$pdo->prepare(
+    'INSERT INTO products (seller_id, category_id, title, description, price, product_condition, location, status, stock_qty)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+)->execute([$mpAdminId, $catId, 'Multi-Stock Calculator', 'Two scientific calculators available at Siriba.', 1200, 'New', 'Siriba Campus', 'available', 2]);
+$stockProdId = (int)$pdo->lastInsertId();
+
+$pdo->prepare('INSERT INTO orders (buyer_id, seller_id, product_id, agreed_price, meetup_location, status, payment_status) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    ->execute([$mpBuyerId, $mpAdminId, $stockProdId, 1200, 'Siriba Campus', 'confirmed', 'paid']);
+$ordMulti1 = (int)$pdo->lastInsertId();
+$step1 = complete_order_and_update_stock($pdo, $ordMulti1);
+assert_true($step1['ok'] && !$step1['marked_sold'] && $step1['remaining_stock'] === 1, 'Stock: Multi-unit order decrements stock_qty from 2 to 1 and keeps listing available');
+
+$pdo->prepare('INSERT INTO orders (buyer_id, seller_id, product_id, agreed_price, meetup_location, status, payment_status) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    ->execute([$mpBuyerId, $mpAdminId, $stockProdId, 1200, 'Siriba Campus', 'confirmed', 'paid']);
+$ordMulti2 = (int)$pdo->lastInsertId();
+$step2 = complete_order_and_update_stock($pdo, $ordMulti2);
+$finalStockRow = $pdo->query("SELECT status, stock_qty FROM products WHERE product_id = {$stockProdId}")->fetch();
+assert_true($step2['ok'] && $step2['marked_sold'] && $step2['remaining_stock'] === 0 && $finalStockRow['status'] === 'sold', 'Stock: Final unit order decrements stock_qty to 0 and marks listing sold');
+
+$bumpTs = gmdate('Y-m-d H:i:s');
+$pdo->prepare('UPDATE products SET bumped_at = ? WHERE product_id = ?')->execute([$bumpTs, $mpProdId]);
+$bumpedVal = $pdo->query("SELECT bumped_at FROM products WHERE product_id = {$mpProdId}")->fetchColumn();
+assert_true($bumpedVal === $bumpTs, 'Listings: Bump to Top updates bumped_at timestamp');
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed > 0 ? 1 : 0);

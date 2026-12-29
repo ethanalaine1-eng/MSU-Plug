@@ -53,6 +53,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect_to('dashboard.php');
     }
 
+    if ($action === 'request_verification') {
+        if ((int)$user['is_verified'] === 1) {
+            set_flash('info', 'Your account already has the Verified Seller badge.');
+            redirect_to('profile.php');
+        }
+        $pendingChk = $pdo->prepare("SELECT COUNT(*) FROM verification_requests WHERE user_id = ? AND status = 'pending'");
+        $pendingChk->execute([$userId]);
+        if ((int)$pendingChk->fetchColumn() > 0) {
+            set_flash('info', 'Your verification request is already pending admin review.');
+            redirect_to('profile.php');
+        }
+
+        $campusRef = mb_substr(trim((string)($_POST['campus_ref'] ?? '')), 0, 120);
+        $bizName = mb_substr(trim((string)($_POST['business_name'] ?? '')), 0, 120);
+        $notes = mb_substr(trim((string)($_POST['notes'] ?? '')), 0, 500);
+
+        if (mb_strlen($campusRef) < 3) {
+            set_flash('error', 'Please enter your Maseno student admission/hostel/stall reference (min 3 chars).');
+            redirect_to('profile.php');
+        }
+
+        $pdo->prepare(
+            'INSERT INTO verification_requests (user_id, campus_ref, business_name, notes, status) VALUES (?, ?, ?, ?, ?)'
+        )->execute([
+            $userId,
+            $campusRef,
+            $bizName !== '' ? $bizName : null,
+            $notes !== '' ? $notes : null,
+            'pending',
+        ]);
+        set_flash('success', 'Verification request submitted! An administrator will review it shortly.');
+        redirect_to('profile.php');
+    }
+
     if ($action === 'change_password') {
         $clientIp = (string)($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
         $pwWait = check_action_rate_limit($pdo, 'pwchange_' . $userId, $clientIp);
@@ -93,6 +127,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
+
+$latestVerifyStmt = $pdo->prepare('SELECT * FROM verification_requests WHERE user_id = ? ORDER BY request_id DESC LIMIT 1');
+$latestVerifyStmt->execute([$userId]);
+$latestVerifyReq = $latestVerifyStmt->fetch() ?: null;
 
 $wantUpgrade = (($_GET['upgrade'] ?? '') === 'seller') && $user['role'] === 'buyer';
 $pageTitle = 'Profile & Account Settings';
@@ -197,6 +235,56 @@ require_once __DIR__ . '/../includes/header.php';
 
             <button type="submit" class="btn btn-primary">Save Profile Changes</button>
         </form>
+    </div>
+
+    <div class="card mb-2">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.75rem;">
+            <h2 style="margin:0; font-size:1.15rem;">Verified Seller Badge</h2>
+            <?php if ((int)$user['is_verified'] === 1): ?>
+                <span class="verified-badge">&#10003; Verified</span>
+            <?php elseif ($latestVerifyReq && $latestVerifyReq['status'] === 'pending'): ?>
+                <span class="badge badge-warning">Pending Review</span>
+            <?php else: ?>
+                <span class="badge badge-neutral">Not Verified</span>
+            <?php endif; ?>
+        </div>
+
+        <?php if ((int)$user['is_verified'] === 1): ?>
+            <p class="text-muted" style="margin:0;">Your account is verified on MSU Plug (+15 Trust Score bonus).</p>
+        <?php elseif ($latestVerifyReq && $latestVerifyReq['status'] === 'pending'): ?>
+            <p class="text-muted" style="margin:0;">
+                Submitted <strong><?= e(time_ago((string)$latestVerifyReq['created_at'])) ?></strong>
+                (Ref: <code><?= e($latestVerifyReq['campus_ref']) ?></code>). An administrator will review your request soon.
+            </p>
+        <?php else: ?>
+            <?php if ($latestVerifyReq && $latestVerifyReq['status'] === 'rejected'): ?>
+                <div class="alert alert-warning mb-2">
+                    Your earlier request was declined<?= !empty($latestVerifyReq['admin_note']) ? ': ' . e($latestVerifyReq['admin_note']) : '.' ?> You can submit updated details below.
+                </div>
+            <?php endif; ?>
+            <p class="text-muted" style="margin-top:0; font-size:0.9rem;">
+                Request the Verified Seller badge (+15 Trust Score) by sharing your Maseno student admission number, hostel/hall, or campus shop location.
+            </p>
+            <form method="post" action="profile.php">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="request_verification">
+                <div class="price-row">
+                    <div class="form-group">
+                        <label for="verifyCampusRef">Student ID / Hostel / Stall Reference</label>
+                        <input type="text" id="verifyCampusRef" name="campus_ref" class="form-control" required maxlength="120" placeholder="e.g. CCS/00123/024 or Kilimanjaro Room 12">
+                    </div>
+                    <div class="form-group">
+                        <label for="verifyBizName">Shop / Seller Name <small class="text-muted">(optional)</small></label>
+                        <input type="text" id="verifyBizName" name="business_name" class="form-control" maxlength="120" placeholder="e.g. Siriba Tech Hub">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="verifyNotes">Details for Moderator <small class="text-muted">(optional)</small></label>
+                    <textarea id="verifyNotes" name="notes" rows="2" class="form-control" maxlength="500" placeholder="What do you usually sell and where on campus do you deliver?"></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary">Request Verified Badge</button>
+            </form>
+        <?php endif; ?>
     </div>
 
     <div class="card">

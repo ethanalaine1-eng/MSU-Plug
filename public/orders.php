@@ -108,8 +108,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             set_flash('warning', 'Please pay via M-Pesa (or log cash payment) before confirming the meetup.');
             redirect_to('orders.php');
         }
-        $pdo->prepare("UPDATE orders SET status = 'completed' WHERE order_id = ?")->execute([$orderId]);
-        set_flash('success', 'Meetup confirmed! Order #' . $orderId . ' is completed.');
+        $stockRes = complete_order_and_update_stock($pdo, $orderId);
+        $stockNote = $stockRes['marked_sold']
+            ? ' Listing automatically marked Sold.'
+            : ($stockRes['remaining_stock'] > 0 ? " {$stockRes['remaining_stock']} unit(s) left in stock." : '');
+        set_flash('success', 'Meetup confirmed! Order #' . $orderId . ' is completed.' . $stockNote);
         redirect_to('orders.php');
     }
 
@@ -183,10 +186,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($allowed) {
         try {
-            $pdo->prepare('UPDATE orders SET status = ? WHERE order_id = ?')->execute([$newStatus, $orderId]);
             if ($newStatus === 'completed') {
-                set_flash('success', 'Order #' . $orderId . ' marked Completed. If you have no more units left, mark the item as Sold in My Listings.');
+                $stockRes = complete_order_and_update_stock($pdo, $orderId);
+                if ($stockRes['marked_sold']) {
+                    set_flash('success', 'Order #' . $orderId . ' marked Completed and listing automatically marked Sold.');
+                } else {
+                    set_flash('success', 'Order #' . $orderId . ' marked Completed (' . $stockRes['remaining_stock'] . ' unit(s) remaining).');
+                }
             } else {
+                $pdo->prepare('UPDATE orders SET status = ? WHERE order_id = ?')->execute([$newStatus, $orderId]);
                 set_flash('success', 'Order #' . $orderId . ' updated to ' . ucfirst($newStatus) . '.');
             }
         } catch (Throwable $e) {
