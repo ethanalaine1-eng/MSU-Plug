@@ -225,37 +225,51 @@ function hash_verification_code(int $userId, string $code): string
     return hash_hmac('sha256', $userId . '|' . trim($code), get_app_key());
 }
 
-/**
- * Generates a 6-digit OTP verification code, stores its keyed hash in email_verifications, and sends it.
- */
-function create_and_send_email_verification(PDO $pdo, int $userId, string $email, string $fullName): array
+function hash_password_reset_code(int $userId, string $code): string
 {
+    return hash_hmac('sha256', 'reset|' . $userId . '|' . trim($code), get_app_key());
+}
+
+/**
+ * Generates and emails a 6-digit OTP code for either email verification or password reset.
+ */
+function dispatch_user_otp(
+    PDO $pdo,
+    int $userId,
+    string $email,
+    string $fullName,
+    string $table,
+    string $subjectPrefix,
+    string $heading,
+    string $introLine,
+    callable $hasher
+): array {
     $code = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-    $codeHash = hash_verification_code($userId, $code);
+    $codeHash = $hasher($userId, $code);
     $expiresAt = gmdate('Y-m-d H:i:s', time() + (EMAIL_VERIFY_TTL_MINUTES * 60));
 
-    $pdo->prepare('DELETE FROM email_verifications WHERE user_id = ?')->execute([$userId]);
+    $pdo->prepare("DELETE FROM {$table} WHERE user_id = ?")->execute([$userId]);
     $pdo->prepare(
-        'INSERT INTO email_verifications (user_id, code_hash, attempts, expires_at) VALUES (?, ?, 0, ?)'
+        "INSERT INTO {$table} (user_id, code_hash, attempts, expires_at) VALUES (?, ?, 0, ?)"
     )->execute([$userId, $codeHash, $expiresAt]);
 
-    $subject = 'Your MSU Plug verification code: ' . $code;
+    $subject = $subjectPrefix . ': ' . $code;
     $textBody = "Hi {$fullName},\n\n"
-        . "Use this 6-digit code to verify your MSU Plug email address:\n\n"
+        . "{$introLine}\n\n"
         . "    {$code}\n\n"
         . 'This code expires in ' . EMAIL_VERIFY_TTL_MINUTES . " minutes.\n"
-        . "If you didn't create an account on MSU Plug, you can ignore this email.\n";
+        . "If you didn't request this on MSU Plug, you can safely ignore this email.\n";
     $htmlBody = '<div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:20px;border:1px solid #e6e3da;border-radius:12px;">'
-        . '<h2 style="color:#164433;margin-top:0;">Verify your MSU Plug email</h2>'
+        . '<h2 style="color:#164433;margin-top:0;">' . htmlspecialchars($heading, ENT_QUOTES, 'UTF-8') . '</h2>'
         . '<p>Hi ' . htmlspecialchars($fullName, ENT_QUOTES, 'UTF-8') . ',</p>'
-        . '<p>Enter this 6-digit code to activate your account:</p>'
+        . '<p>' . htmlspecialchars($introLine, ENT_QUOTES, 'UTF-8') . '</p>'
         . '<p style="font-size:28px;font-weight:700;letter-spacing:6px;color:#164433;background:#ebf3ef;padding:12px 18px;border-radius:10px;text-align:center;">' . $code . '</p>'
         . '<p style="color:#5d6661;font-size:13px;">This code expires in ' . EMAIL_VERIFY_TTL_MINUTES . ' minutes.</p>'
         . '</div>';
 
     $sendRes = send_app_email($email, $fullName, $subject, $textBody, $htmlBody);
     if (!$sendRes['ok']) {
-        return ['ok' => false, 'error' => $sendRes['error'] ?? 'Could not send verification email.'];
+        return ['ok' => false, 'error' => $sendRes['error'] ?? 'Could not send email.'];
     }
 
     return [
@@ -266,41 +280,75 @@ function create_and_send_email_verification(PDO $pdo, int $userId, string $email
 }
 
 /**
- * Validates a submitted 6-digit OTP code and marks the user's email as verified on success.
+ * Validates a 6-digit OTP code stored in an OTP table and increments attempts on mismatch.
  */
-function verify_email_code(PDO $pdo, int $userId, string $rawCode): array
-{
+function check_user_otp(
+    PDO $pdo,
+    int $userId,
+    string $rawCode,
+    string $table,
+    string $pkColumn,
+    callable $hasher
+): array {
     $code = preg_replace('/\D+/', '', $rawCode) ?? '';
     if (!preg_match('/^\d{6}$/', $code)) {
-        return ['ok' => false, 'error' => 'Please enter the 6-digit verification code sent to your email.'];
+        return ['ok' => false, 'error' => 'Please enter the 6-digit code sent to your email.'];
     }
 
-    $stmt = $pdo->prepare('SELECT * FROM email_verifications WHERE user_id = ? LIMIT 1');
+    $stmt = $pdo->prepare("SELECT * FROM {$table} WHERE user_id = ? LIMIT 1");
     $stmt->execute([$userId]);
     $row = $stmt->fetch();
 
     if (!$row) {
-        return ['ok' => false, 'error' => 'No active verification code found. Click Resend Code below.'];
+        return ['ok' => false, 'error' => 'No active code found. Request a fresh code and try again.'];
     }
 
     $expiresTs = strtotime((string)$row['expires_at'] . ' UTC');
     if ($expiresTs === false || $expiresTs <= time()) {
-        $pdo->prepare('DELETE FROM email_verifications WHERE verification_id = ?')->execute([(int)$row['verification_id']]);
-        return ['ok' => false, 'error' => 'That verification code has expired. Click Resend Code to get a new one.'];
+        $pdo->prepare("DELETE FROM {$table} WHERE {$pkColumn} = ?")->execute([(int)$row[$pkColumn]]);
+        return ['ok' => false, 'error' => 'That code has expired. Request a new code to continue.'];
     }
 
     if ((int)$row['attempts'] >= EMAIL_VERIFY_MAX_ATTEMPTS) {
-        return ['ok' => false, 'error' => 'Too many incorrect attempts. Click Resend Code to generate a fresh code.'];
+        return ['ok' => false, 'error' => 'Too many incorrect attempts. Request a fresh code to continue.'];
     }
 
-    $expectedHash = (string)$row['code_hash'];
-    $submittedHash = hash_verification_code($userId, $code);
-
-    if (!hash_equals($expectedHash, $submittedHash)) {
-        $pdo->prepare('UPDATE email_verifications SET attempts = attempts + 1 WHERE verification_id = ?')
-            ->execute([(int)$row['verification_id']]);
+    if (!hash_equals((string)$row['code_hash'], $hasher($userId, $code))) {
+        $pdo->prepare("UPDATE {$table} SET attempts = attempts + 1 WHERE {$pkColumn} = ?")
+            ->execute([(int)$row[$pkColumn]]);
         $remaining = max(0, EMAIL_VERIFY_MAX_ATTEMPTS - ((int)$row['attempts'] + 1));
-        return ['ok' => false, 'error' => "Incorrect verification code. {$remaining} attempt(s) left."];
+        return ['ok' => false, 'error' => "Incorrect code. {$remaining} attempt(s) left."];
+    }
+
+    return ['ok' => true];
+}
+
+/**
+ * Generates a 6-digit OTP verification code, stores its keyed hash in email_verifications, and sends it.
+ */
+function create_and_send_email_verification(PDO $pdo, int $userId, string $email, string $fullName): array
+{
+    return dispatch_user_otp(
+        $pdo,
+        $userId,
+        $email,
+        $fullName,
+        'email_verifications',
+        'Your MSU Plug verification code',
+        'Verify your MSU Plug email',
+        'Use this 6-digit code to verify your MSU Plug email address:',
+        'hash_verification_code'
+    );
+}
+
+/**
+ * Validates a submitted 6-digit OTP code and marks the user's email as verified on success.
+ */
+function verify_email_code(PDO $pdo, int $userId, string $rawCode): array
+{
+    $chk = check_user_otp($pdo, $userId, $rawCode, 'email_verifications', 'verification_id', 'hash_verification_code');
+    if (!$chk['ok']) {
+        return $chk;
     }
 
     $pdo->beginTransaction();
@@ -311,6 +359,54 @@ function verify_email_code(PDO $pdo, int $userId, string $rawCode): array
     } catch (Throwable $e) {
         $pdo->rollBack();
         return ['ok' => false, 'error' => 'Could not finalize verification. Please try again.'];
+    }
+
+    return ['ok' => true];
+}
+
+/**
+ * Generates a 6-digit password reset OTP, stores its keyed hash in password_resets, and sends it.
+ */
+function create_and_send_password_reset(PDO $pdo, int $userId, string $email, string $fullName): array
+{
+    return dispatch_user_otp(
+        $pdo,
+        $userId,
+        $email,
+        $fullName,
+        'password_resets',
+        'Your MSU Plug password reset code',
+        'Reset your MSU Plug password',
+        'Use this 6-digit code to reset your MSU Plug password:',
+        'hash_password_reset_code'
+    );
+}
+
+/**
+ * Validates the password reset OTP, updates the password hash, marks email verified, and revokes remember tokens.
+ */
+function verify_and_consume_password_reset(PDO $pdo, int $userId, string $rawCode, string $newPassword): array
+{
+    if (mb_strlen($newPassword) < 8 || mb_strlen($newPassword) > 128) {
+        return ['ok' => false, 'error' => 'New password must be between 8 and 128 characters long.'];
+    }
+
+    $chk = check_user_otp($pdo, $userId, $rawCode, 'password_resets', 'reset_id', 'hash_password_reset_code');
+    if (!$chk['ok']) {
+        return $chk;
+    }
+
+    $newHash = password_hash($newPassword, PASSWORD_DEFAULT);
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare('UPDATE users SET password_hash = ?, email_verified = 1 WHERE user_id = ?')
+            ->execute([$newHash, $userId]);
+        $pdo->prepare('DELETE FROM password_resets WHERE user_id = ?')->execute([$userId]);
+        $pdo->prepare('DELETE FROM remember_tokens WHERE user_id = ?')->execute([$userId]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        return ['ok' => false, 'error' => 'Could not reset your password. Please try again.'];
     }
 
     return ['ok' => true];

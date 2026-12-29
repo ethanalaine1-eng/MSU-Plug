@@ -47,6 +47,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect_to('product.php?id=' . $productId);
         }
 
+        $blockCheck = is_chat_blocked($pdo, (int)$buyer['user_id'], (int)$product['seller_id']);
+        if ($blockCheck['blocked']) {
+            set_flash('error', $blockCheck['by_me']
+                ? 'You blocked messaging with this seller. Unblock them from Messages to send an enquiry.'
+                : 'You cannot send an enquiry to this seller because they blocked messaging.');
+            redirect_to('product.php?id=' . $productId);
+        }
+
         $msgText = trim((string)($_POST['message'] ?? ''));
         if (mb_strlen($msgText) < 5 || mb_strlen($msgText) > 2000) {
             set_flash('error', 'Enquiry message must be between 5 and 2,000 characters.');
@@ -167,6 +175,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         set_flash('success', 'Meetup reservation placed! Track it on your Orders page.');
         redirect_to('orders.php');
+    }
+
+    if ($action === 'quick_status') {
+        $actor = require_login();
+        if ((int)$actor['user_id'] !== (int)$product['seller_id'] && $actor['role'] !== 'admin') {
+            set_flash('error', 'Only the seller can update this listing status.');
+            redirect_to('product.php?id=' . $productId);
+        }
+        $nextStatus = (string)($_POST['status'] ?? '');
+        if (in_array($nextStatus, ['available', 'sold'], true)) {
+            $pdo->prepare('UPDATE products SET status = ? WHERE product_id = ?')->execute([$nextStatus, $productId]);
+            set_flash('success', $nextStatus === 'sold'
+                ? 'Listing marked as Sold.'
+                : 'Listing relisted as Available.');
+        }
+        redirect_to('product.php?id=' . $productId);
     }
 
     if ($action === 'toggle_watchlist') {
@@ -324,11 +348,36 @@ require_once __DIR__ . '/../includes/header.php';
                         <small>Listing ID</small>
                         <strong>#MSM-<?= str_pad((string)$product['product_id'], 4, '0', STR_PAD_LEFT) ?></strong>
                     </div>
+                    <?php $stockQty = max(1, (int)($product['stock_qty'] ?? 1)); ?>
+                    <div class="spec-item">
+                        <small>Availability</small>
+                        <strong>
+                            <?php if ($product['status'] === 'sold'): ?>
+                                Sold out
+                            <?php elseif ($stockQty === 1): ?>
+                                1 item (Single stock)
+                            <?php else: ?>
+                                <?= $stockQty ?> units available
+                            <?php endif; ?>
+                        </strong>
+                    </div>
                 </div>
 
                 <?php if ($user && (int)$user['user_id'] === (int)$product['seller_id']): ?>
                     <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
                         <a href="listing_form.php?id=<?= (int)$product['product_id'] ?>" class="btn btn-primary" style="flex:1;">Edit My Listing</a>
+                        <form method="post" action="product.php?id=<?= (int)$product['product_id'] ?>" style="margin:0;">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="action" value="quick_status">
+                            <input type="hidden" name="product_id" value="<?= (int)$product['product_id'] ?>">
+                            <?php if ($product['status'] !== 'sold'): ?>
+                                <input type="hidden" name="status" value="sold">
+                                <button type="submit" class="btn btn-accent">&#10003; Mark Sold</button>
+                            <?php else: ?>
+                                <input type="hidden" name="status" value="available">
+                                <button type="submit" class="btn btn-outline">Relist Available</button>
+                            <?php endif; ?>
+                        </form>
                         <a href="dashboard.php" class="btn btn-outline">My Listings</a>
                     </div>
                 <?php elseif ($product['status'] === 'sold'): ?>

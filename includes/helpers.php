@@ -511,6 +511,50 @@ function seller_trust_score(PDO $pdo, int $sellerId): int
     return max(35, min(100, $score));
 }
 
+function mask_email_address(string $email): string
+{
+    $parts = explode('@', $email, 2);
+    if (count($parts) !== 2) {
+        return $email;
+    }
+    $local = $parts[0];
+    $prefix = mb_substr($local, 0, min(2, mb_strlen($local)));
+    return $prefix . '***@' . $parts[1];
+}
+
+/**
+ * Checks whether messaging between two users is blocked in either direction.
+ */
+function is_chat_blocked(PDO $pdo, int $viewerId, int $otherId): array
+{
+    if ($viewerId <= 0 || $otherId <= 0 || $viewerId === $otherId) {
+        return ['blocked' => false, 'by_me' => false, 'by_other' => false];
+    }
+
+    $stmt = $pdo->prepare(
+        'SELECT blocker_id, blocked_id FROM user_blocks
+         WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)'
+    );
+    $stmt->execute([$viewerId, $otherId, $otherId, $viewerId]);
+    $rows = $stmt->fetchAll();
+
+    $byMe = false;
+    $byOther = false;
+    foreach ($rows as $row) {
+        if ((int)$row['blocker_id'] === $viewerId) {
+            $byMe = true;
+        } else {
+            $byOther = true;
+        }
+    }
+
+    return [
+        'blocked'  => ($byMe || $byOther),
+        'by_me'    => $byMe,
+        'by_other' => $byOther,
+    ];
+}
+
 function redirect_to(string $url): never
 {
     if (session_status() === PHP_SESSION_ACTIVE) {

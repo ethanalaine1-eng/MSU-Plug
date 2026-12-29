@@ -337,7 +337,12 @@ require_once __DIR__ . '/../includes/header.php';
                             </a>
                             <div class="product-body">
                                 <div class="product-cat-row">
-                                    <span class="product-cat"><?= e($item['category_name']) ?> &bull; <?= e($item['product_condition']) ?></span>
+                                    <span class="product-cat">
+                                        <?= e($item['category_name']) ?> &bull; <?= e($item['product_condition']) ?>
+                                        <?php if ((int)($item['stock_qty'] ?? 1) > 1 && $item['status'] === 'available'): ?>
+                                            &bull; <?= (int)$item['stock_qty'] ?> left
+                                        <?php endif; ?>
+                                    </span>
                                     <span class="product-age"><?= e(time_ago($item['created_at'])) ?></span>
                                 </div>
                                 <h3 class="product-title">

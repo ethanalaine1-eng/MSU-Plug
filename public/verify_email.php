@@ -15,17 +15,6 @@ if (current_user()) {
     redirect_to('index.php');
 }
 
-function mask_email_address(string $email): string
-{
-    $parts = explode('@', $email, 2);
-    if (count($parts) !== 2) {
-        return $email;
-    }
-    $local = $parts[0];
-    $prefix = mb_substr($local, 0, min(2, mb_strlen($local)));
-    return $prefix . '***@' . $parts[1];
-}
-
 $pendingUserId = (int)($_SESSION['pending_verify_user_id'] ?? 0);
 $pendingUser = null;
 if ($pendingUserId > 0) {

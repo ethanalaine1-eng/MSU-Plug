@@ -426,5 +426,35 @@ cleanup_orphaned_records($pdo);
 $orphanCount = (int)$pdo->query("SELECT COUNT(*) FROM mpesa_transactions WHERE checkout_request_id = 'CR_ORPHAN'")->fetchColumn();
 assert_true($orphanCount === 0, 'Admin Metrics: cleanup_orphaned_records removes orphaned M-Pesa rows from deleted users/listings');
 
+// Forgot Password OTP Tests
+$pwResetRes = create_and_send_password_reset($pdo, $mpBuyerId, $mpesaBuyerEmail, 'Mpesa Buyer');
+assert_true($pwResetRes['ok'] === true && preg_match('/^\d{6}$/', (string)($pwResetRes['sim_code'] ?? '')) === 1, 'Password Reset: Generates 6-digit OTP in simulation mode');
+
+$pwShort = verify_and_consume_password_reset($pdo, $mpBuyerId, (string)$pwResetRes['sim_code'], 'short');
+assert_true($pwShort['ok'] === false, 'Password Reset: Rejects password shorter than 8 characters');
+
+$pwBadCode = verify_and_consume_password_reset($pdo, $mpBuyerId, '000000', 'ResetPass#2026');
+if ($pwResetRes['sim_code'] === '000000') {
+    $pwBadCode = verify_and_consume_password_reset($pdo, $mpBuyerId, '999999', 'ResetPass#2026');
+}
+assert_true($pwBadCode['ok'] === false, 'Password Reset: Rejects incorrect 6-digit reset OTP');
+
+$pwGood = verify_and_consume_password_reset($pdo, $mpBuyerId, (string)$pwResetRes['sim_code'], 'ResetPass#2026');
+$updatedPwdRow = $pdo->query("SELECT password_hash FROM users WHERE user_id = {$mpBuyerId}")->fetch();
+assert_true($pwGood['ok'] === true && password_verify('ResetPass#2026', (string)($updatedPwdRow['password_hash'] ?? '')), 'Password Reset: Updates password hash on valid 6-digit OTP');
+
+// Stock Quantity Test
+$stockVal = (int)$pdo->query("SELECT stock_qty FROM products WHERE product_id = {$mpProdId}")->fetchColumn();
+assert_true($stockVal >= 1, 'Listings: Products store stock_qty with default >= 1');
+
+// Chat Block & Report Tests
+$blkBefore = is_chat_blocked($pdo, $mpBuyerId, $mpAdminId);
+assert_true($blkBefore['blocked'] === false, 'Chat Safety: Unblocked users can message by default');
+
+$pdo->prepare('INSERT INTO user_blocks (blocker_id, blocked_id, reason) VALUES (?, ?, ?)')->execute([$mpAdminId, $mpBuyerId, 'Test block']);
+$blkViewer = is_chat_blocked($pdo, $mpBuyerId, $mpAdminId);
+$blkOwner = is_chat_blocked($pdo, $mpAdminId, $mpBuyerId);
+assert_true($blkViewer['blocked'] === true && $blkViewer['by_other'] === true && $blkOwner['by_me'] === true, 'Chat Safety: User block applies bidirectionally while tracking who blocked');
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed > 0 ? 1 : 0);

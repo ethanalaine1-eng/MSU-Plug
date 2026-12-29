@@ -143,7 +143,7 @@ require_once __DIR__ . '/../includes/header.php';
                                             <a href="product.php?id=<?= (int)$item['product_id'] ?>" style="font-weight:600; color:var(--text);">
                                                 <?= e($item['title']) ?>
                                             </a>
-                                            <div class="text-muted" style="font-size:0.78rem;"><?= e($item['location']) ?> &bull; <?= e(time_ago($item['created_at'])) ?></div>
+                                            <div class="text-muted" style="font-size:0.78rem;"><?= e($item['location']) ?> &bull; Qty: <?= max(1, (int)($item['stock_qty'] ?? 1)) ?> &bull; <?= e(time_ago($item['created_at'])) ?></div>
                                         </div>
                                     </div>
                                 </td>

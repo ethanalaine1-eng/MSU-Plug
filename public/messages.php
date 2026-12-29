@@ -45,14 +45,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $activeThread) {
     $action = $_POST['action'] ?? 'send_reply';
 
     if ($action === 'send_reply') {
+        $isBuyer = ((int)$activeThread['buyer_id'] === $userId);
+        $receiverId = $isBuyer ? (int)$activeThread['seller_id'] : (int)$activeThread['buyer_id'];
+
+        $blockCheck = is_chat_blocked($pdo, $userId, $receiverId);
+        if ($blockCheck['blocked']) {
+            set_flash('error', $blockCheck['by_me']
+                ? 'You blocked this user. Unblock them to send messages again.'
+                : 'You cannot reply because the other user blocked messaging.');
+            redirect_to('messages.php?inquiry=' . $activeInquiryId);
+        }
+
         $text = trim((string)($_POST['message_text'] ?? ''));
         if ($text === '' || mb_strlen($text) > 2000) {
             set_flash('error', 'Message must be between 1 and 2,000 characters.');
             redirect_to('messages.php?inquiry=' . $activeInquiryId);
         }
-
-        $isBuyer = ((int)$activeThread['buyer_id'] === $userId);
-        $receiverId = $isBuyer ? (int)$activeThread['seller_id'] : (int)$activeThread['buyer_id'];
 
         $allowContacts = has_paid_order_between($pdo, $userId, $receiverId, (int)$activeThread['product_id']);
         $filtered = sanitize_offplatform_contact($text, $allowContacts);
@@ -79,6 +87,66 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $activeThread) {
     if ($action === 'close_inquiry') {
         $pdo->prepare("UPDATE inquiries SET status = 'closed' WHERE inquiry_id = ?")->execute([$activeInquiryId]);
         set_flash('info', 'Enquiry marked as closed.');
+        redirect_to('messages.php?inquiry=' . $activeInquiryId);
+    }
+
+    if ($action === 'block_user') {
+        $otherId = ((int)$activeThread['buyer_id'] === $userId)
+            ? (int)$activeThread['seller_id']
+            : (int)$activeThread['buyer_id'];
+        if ($otherId > 0 && $otherId !== $userId) {
+            $chk = $pdo->prepare('SELECT COUNT(*) FROM user_blocks WHERE blocker_id = ? AND blocked_id = ?');
+            $chk->execute([$userId, $otherId]);
+            if ((int)$chk->fetchColumn() === 0) {
+                $pdo->prepare('INSERT INTO user_blocks (blocker_id, blocked_id, inquiry_id, reason) VALUES (?, ?, ?, ?)')
+                    ->execute([$userId, $otherId, $activeInquiryId, 'Blocked from chat']);
+            }
+            set_flash('info', 'Messaging with this user is now blocked.');
+        }
+        redirect_to('messages.php?inquiry=' . $activeInquiryId);
+    }
+
+    if ($action === 'unblock_user') {
+        $otherId = ((int)$activeThread['buyer_id'] === $userId)
+            ? (int)$activeThread['seller_id']
+            : (int)$activeThread['buyer_id'];
+        $pdo->prepare('DELETE FROM user_blocks WHERE blocker_id = ? AND blocked_id = ?')->execute([$userId, $otherId]);
+        set_flash('success', 'User unblocked. You can message each other again.');
+        redirect_to('messages.php?inquiry=' . $activeInquiryId);
+    }
+
+    if ($action === 'report_chat') {
+        $otherId = ((int)$activeThread['buyer_id'] === $userId)
+            ? (int)$activeThread['seller_id']
+            : (int)$activeThread['buyer_id'];
+        $reason = trim((string)($_POST['reason'] ?? ''));
+        $details = mb_substr(trim((string)($_POST['details'] ?? '')), 0, 600);
+        if (mb_strlen($reason) < 3 || mb_strlen($reason) > 120) {
+            set_flash('error', 'Please choose a valid report reason.');
+            redirect_to('messages.php?inquiry=' . $activeInquiryId);
+        }
+        $pdo->prepare(
+            'INSERT INTO reports (reporter_id, product_id, reported_user_id, inquiry_id, reason, details, status)
+             VALUES (?, ?, ?, ?, ?, ?, ?)'
+        )->execute([
+            $userId,
+            (int)$activeThread['product_id'],
+            $otherId,
+            $activeInquiryId,
+            $reason,
+            $details !== '' ? $details : null,
+            'pending',
+        ]);
+
+        if (!empty($_POST['also_block']) && $otherId > 0 && $otherId !== $userId) {
+            $chk = $pdo->prepare('SELECT COUNT(*) FROM user_blocks WHERE blocker_id = ? AND blocked_id = ?');
+            $chk->execute([$userId, $otherId]);
+            if ((int)$chk->fetchColumn() === 0) {
+                $pdo->prepare('INSERT INTO user_blocks (blocker_id, blocked_id, inquiry_id, reason) VALUES (?, ?, ?, ?)')
+                    ->execute([$userId, $otherId, $activeInquiryId, mb_substr($reason, 0, 160)]);
+            }
+        }
+        set_flash('success', 'Chat report submitted to MSU Plug moderators.');
         redirect_to('messages.php?inquiry=' . $activeInquiryId);
     }
 }
@@ -151,6 +219,7 @@ require_once __DIR__ . '/../includes/header.php';
                     $otherName = ((int)$activeThread['buyer_id'] === $userId) ? pii_decrypt($activeThread['seller_name']) : pii_decrypt($activeThread['buyer_name']);
                     $otherId = ((int)$activeThread['buyer_id'] === $userId) ? (int)$activeThread['seller_id'] : (int)$activeThread['buyer_id'];
                     $threadHasPaidOrder = has_paid_order_between($pdo, $userId, $otherId, (int)$activeThread['product_id']);
+                    $blockState = is_chat_blocked($pdo, $userId, $otherId);
                     ?>
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; padding-bottom:0.75rem; border-bottom:1px solid var(--border);">
                         <div class="table-item">
@@ -167,14 +236,28 @@ require_once __DIR__ . '/../includes/header.php';
                             </div>
                         </div>
 
-                        <?php if ($activeThread['inquiry_status'] !== 'closed'): ?>
-                            <form method="post" action="messages.php?inquiry=<?= $activeInquiryId ?>">
+                        <div style="display:flex; gap:0.4rem; flex-wrap:wrap; align-items:center;">
+                            <button type="button" class="btn btn-sm btn-outline" data-open-modal="chatReportModal" style="color:var(--danger); border-color:#fecaca;">
+                                Report
+                            </button>
+                            <form method="post" action="messages.php?inquiry=<?= $activeInquiryId ?>" style="margin:0;"
+                                  data-confirm="<?= $blockState['by_me'] ? 'Unblock messaging with this user?' : 'Block this user from messaging you?' ?>">
                                 <?= csrf_field() ?>
-                                <input type="hidden" name="action" value="close_inquiry">
+                                <input type="hidden" name="action" value="<?= $blockState['by_me'] ? 'unblock_user' : 'block_user' ?>">
                                 <input type="hidden" name="inquiry_id" value="<?= $activeInquiryId ?>">
-                                <button type="submit" class="btn btn-sm btn-outline">Mark Closed</button>
+                                <button type="submit" class="btn btn-sm btn-outline">
+                                    <?= $blockState['by_me'] ? 'Unblock' : 'Block' ?>
+                                </button>
                             </form>
-                        <?php endif; ?>
+                            <?php if ($activeThread['inquiry_status'] !== 'closed'): ?>
+                                <form method="post" action="messages.php?inquiry=<?= $activeInquiryId ?>" style="margin:0;">
+                                    <?= csrf_field() ?>
+                                    <input type="hidden" name="action" value="close_inquiry">
+                                    <input type="hidden" name="inquiry_id" value="<?= $activeInquiryId ?>">
+                                    <button type="submit" class="btn btn-sm btn-outline">Mark Closed</button>
+                                </form>
+                            <?php endif; ?>
+                        </div>
                     </div>
 
                     <?php if (!$threadHasPaidOrder): ?>
@@ -195,18 +278,80 @@ require_once __DIR__ . '/../includes/header.php';
                         <?php endforeach; ?>
                     </div>
 
-                    <form method="post" action="messages.php?inquiry=<?= $activeInquiryId ?>">
-                        <?= csrf_field() ?>
-                        <input type="hidden" name="action" value="send_reply">
-                        <input type="hidden" name="inquiry_id" value="<?= $activeInquiryId ?>">
-                        <div style="display:flex; gap:0.6rem; align-items:flex-end;">
-                            <textarea name="message_text" rows="2" class="form-control" required placeholder="<?= $threadHasPaidOrder ? "Write a reply... (e.g., Let's meet at Main Gate at 3 PM)" : "Write a reply... (e.g., Let's meet at Main Gate this afternoon)" ?>"></textarea>
-                            <button type="submit" class="btn btn-primary">Send</button>
+                    <?php if ($blockState['blocked']): ?>
+                        <div class="alert alert-warning" style="margin:0; display:flex; justify-content:space-between; align-items:center; gap:0.6rem; flex-wrap:wrap;">
+                            <span>
+                                <?= $blockState['by_me']
+                                    ? 'You blocked messaging with ' . e($otherName) . '.'
+                                    : 'Messaging is disabled because ' . e($otherName) . ' blocked this conversation.' ?>
+                            </span>
+                            <?php if ($blockState['by_me']): ?>
+                                <form method="post" action="messages.php?inquiry=<?= $activeInquiryId ?>" style="margin:0;">
+                                    <?= csrf_field() ?>
+                                    <input type="hidden" name="action" value="unblock_user">
+                                    <input type="hidden" name="inquiry_id" value="<?= $activeInquiryId ?>">
+                                    <button type="submit" class="btn btn-sm btn-outline">Unblock User</button>
+                                </form>
+                            <?php endif; ?>
                         </div>
-                    </form>
+                    <?php else: ?>
+                        <form method="post" action="messages.php?inquiry=<?= $activeInquiryId ?>">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="action" value="send_reply">
+                            <input type="hidden" name="inquiry_id" value="<?= $activeInquiryId ?>">
+                            <div style="display:flex; gap:0.6rem; align-items:flex-end;">
+                                <textarea name="message_text" rows="2" class="form-control" required placeholder="<?= $threadHasPaidOrder ? "Write a reply... (e.g., Let's meet at Main Gate at 3 PM)" : "Write a reply... (e.g., Let's meet at Main Gate this afternoon)" ?>"></textarea>
+                                <button type="submit" class="btn btn-primary">Send</button>
+                            </div>
+                        </form>
+                    <?php endif; ?>
                 <?php endif; ?>
             </section>
         </div>
+
+        <?php if ($activeThread): ?>
+            <div class="modal-backdrop" id="chatReportModal" role="dialog" aria-modal="true" aria-labelledby="chatReportTitle">
+                <div class="modal-card">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <h3 id="chatReportTitle" style="margin:0;">Report User in Chat</h3>
+                        <button type="button" class="alert-close" data-close-modal>&times;</button>
+                    </div>
+                    <p class="text-muted" style="font-size:0.86rem;">
+                        Report suspicious messages or scam attempts by <strong><?= e($otherName) ?></strong> to MSU Plug administrators.
+                    </p>
+                    <form method="post" action="messages.php?inquiry=<?= $activeInquiryId ?>">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="action" value="report_chat">
+                        <input type="hidden" name="inquiry_id" value="<?= $activeInquiryId ?>">
+                        <div class="form-group">
+                            <label for="chatReportReason">Reason</label>
+                            <select id="chatReportReason" name="reason" class="form-control" required>
+                                <option value="">Select a reason...</option>
+                                <option value="Off-platform scam / bypass attempt">Off-platform scam / bypass attempt</option>
+                                <option value="Harassment or abusive messages">Harassment or abusive messages</option>
+                                <option value="Fake payment claim or M-Pesa scam">Fake payment claim or M-Pesa scam</option>
+                                <option value="No-show or unsafe meetup request">No-show or unsafe meetup request</option>
+                                <option value="Other chat safety issue">Other chat safety issue</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="chatReportDetails">Additional Details</label>
+                            <textarea id="chatReportDetails" name="details" rows="3" class="form-control" placeholder="Briefly describe what happened in this chat..."></textarea>
+                        </div>
+                        <?php if (!$blockState['by_me']): ?>
+                            <div class="form-group" style="display:flex; align-items:center; gap:0.5rem;">
+                                <input type="checkbox" id="alsoBlockUser" name="also_block" value="1" checked style="width:16px; height:16px; accent-color:var(--primary);">
+                                <label for="alsoBlockUser" style="margin:0; font-weight:500; cursor:pointer;">Also block <?= e($otherName) ?> from messaging me</label>
+                            </div>
+                        <?php endif; ?>
+                        <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+                            <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
+                            <button type="submit" class="btn btn-danger">Submit Report</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        <?php endif; ?>
     <?php endif; ?>
 </div>
 

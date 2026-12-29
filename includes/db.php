@@ -86,6 +86,41 @@ function get_db(): PDO
                 INDEX idx_email_verify_expires (expires_at)
             ) ENGINE=InnoDB"
         );
+        if (!$pdo->query("SHOW COLUMNS FROM products LIKE 'stock_qty'")->fetch()) {
+            $pdo->exec("ALTER TABLE products ADD COLUMN stock_qty INT NOT NULL DEFAULT 1 AFTER status");
+        }
+        if (!$pdo->query("SHOW COLUMNS FROM reports LIKE 'reported_user_id'")->fetch()) {
+            $pdo->exec("ALTER TABLE reports ADD COLUMN reported_user_id INT NULL AFTER product_id");
+        }
+        if (!$pdo->query("SHOW COLUMNS FROM reports LIKE 'inquiry_id'")->fetch()) {
+            $pdo->exec("ALTER TABLE reports ADD COLUMN inquiry_id INT NULL AFTER reported_user_id");
+        }
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS password_resets (
+                reset_id INT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL UNIQUE,
+                code_hash VARCHAR(64) NOT NULL,
+                attempts INT NOT NULL DEFAULT 0,
+                expires_at DATETIME NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                CONSTRAINT fk_pw_reset_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+                INDEX idx_pw_reset_expires (expires_at)
+            ) ENGINE=InnoDB"
+        );
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS user_blocks (
+                block_id INT AUTO_INCREMENT PRIMARY KEY,
+                blocker_id INT NOT NULL,
+                blocked_id INT NOT NULL,
+                inquiry_id INT NULL,
+                reason VARCHAR(160) NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uniq_user_block (blocker_id, blocked_id),
+                CONSTRAINT fk_block_blocker FOREIGN KEY (blocker_id) REFERENCES users(user_id) ON DELETE CASCADE,
+                CONSTRAINT fk_block_blocked FOREIGN KEY (blocked_id) REFERENCES users(user_id) ON DELETE CASCADE,
+                INDEX idx_block_pair (blocker_id, blocked_id)
+            ) ENGINE=InnoDB"
+        );
 
         cleanup_orphaned_records($pdo);
 
@@ -236,6 +271,44 @@ function get_db(): PDO
                 FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
             )"
         );
+
+        $prodCols = $pdo->query('PRAGMA table_info(products)')->fetchAll();
+        $prodColNames = array_map(static fn(array $c): string => (string)($c['name'] ?? ''), $prodCols);
+        if (!in_array('stock_qty', $prodColNames, true)) {
+            $pdo->exec("ALTER TABLE products ADD COLUMN stock_qty INTEGER NOT NULL DEFAULT 1");
+        }
+        $repCols = $pdo->query('PRAGMA table_info(reports)')->fetchAll();
+        $repColNames = array_map(static fn(array $c): string => (string)($c['name'] ?? ''), $repCols);
+        if (!in_array('reported_user_id', $repColNames, true)) {
+            $pdo->exec("ALTER TABLE reports ADD COLUMN reported_user_id INTEGER");
+        }
+        if (!in_array('inquiry_id', $repColNames, true)) {
+            $pdo->exec("ALTER TABLE reports ADD COLUMN inquiry_id INTEGER");
+        }
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS password_resets (
+                reset_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL UNIQUE,
+                code_hash TEXT NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                expires_at DATETIME NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+            )"
+        );
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS user_blocks (
+                block_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                blocker_id INTEGER NOT NULL,
+                blocked_id INTEGER NOT NULL,
+                inquiry_id INTEGER,
+                reason TEXT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (blocker_id, blocked_id),
+                FOREIGN KEY (blocker_id) REFERENCES users(user_id) ON DELETE CASCADE,
+                FOREIGN KEY (blocked_id) REFERENCES users(user_id) ON DELETE CASCADE
+            )"
+        );
     }
 
     cleanup_orphaned_records($pdo);
@@ -259,4 +332,6 @@ function cleanup_orphaned_records(PDO $pdo): void
     $pdo->exec('DELETE FROM product_images WHERE NOT EXISTS (SELECT 1 FROM products p WHERE p.product_id = product_images.product_id)');
     $pdo->exec('DELETE FROM remember_tokens WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = remember_tokens.user_id)');
     $pdo->exec('DELETE FROM email_verifications WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = email_verifications.user_id)');
+    $pdo->exec('DELETE FROM password_resets WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = password_resets.user_id)');
+    $pdo->exec('DELETE FROM user_blocks WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = user_blocks.blocker_id) OR NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = user_blocks.blocked_id)');
 }

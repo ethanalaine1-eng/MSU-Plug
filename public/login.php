@@ -117,7 +117,10 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
 
             <div class="form-group">
-                <label for="loginPassword">Password</label>
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <label for="loginPassword">Password</label>
+                    <a href="forgot_password.php" style="font-size:0.82rem;">Forgot password?</a>
+                </div>
                 <input type="password" id="loginPassword" name="password" class="form-control" required placeholder="Enter your password">
             </div>
 

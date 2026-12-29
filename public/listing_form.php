@@ -47,6 +47,7 @@ $form = [
     'product_condition' => $existing['product_condition'] ?? 'Used - Good',
     'location'          => $existing['location'] ?? ($user['campus_location'] ?: 'Siriba Campus'),
     'status'            => $existing['status'] ?? 'available',
+    'stock_qty'         => (int)($existing['stock_qty'] ?? 1),
     'description'       => $existing['description'] ?? '',
     'image_path'        => $existing['image_path'] ?? '',
 ];
@@ -64,6 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $form['product_condition'] = trim((string)($_POST['product_condition'] ?? 'Used - Good'));
     $form['location']          = trim((string)($_POST['location'] ?? 'Siriba Campus'));
     $form['status']            = trim((string)($_POST['status'] ?? 'available'));
+    $form['stock_qty']         = (int)($_POST['stock_qty'] ?? 1);
     $form['description']       = trim((string)($_POST['description'] ?? ''));
 
     if (mb_strlen($form['title']) < 4 || mb_strlen($form['title']) > 160) {
@@ -89,6 +91,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if (!in_array($form['location'], CAMPUS_LOCATIONS, true)) {
         $form['location'] = 'Siriba Campus';
+    }
+    if ($form['stock_qty'] < 1 || $form['stock_qty'] > 9999) {
+        $errors[] = 'Available quantity must be between 1 and 9,999.';
     }
     if (!in_array($form['status'], ['available', 'reserved', 'sold'], true)) {
         $form['status'] = 'available';
@@ -127,7 +132,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($editing) {
             $upd = $pdo->prepare(
                 'UPDATE products
-                 SET category_id = ?, title = ?, description = ?, price = ?, product_condition = ?, location = ?, image_path = ?, status = ?
+                 SET category_id = ?, title = ?, description = ?, price = ?, product_condition = ?, location = ?, image_path = ?, status = ?, stock_qty = ?
                  WHERE product_id = ?'
             );
             $upd->execute([
@@ -139,6 +144,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $form['location'],
                 $uploadedPath ?: null,
                 $form['status'],
+                $form['stock_qty'],
                 $productId,
             ]);
 
@@ -152,8 +158,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect_to('product.php?id=' . $productId);
         } else {
             $ins = $pdo->prepare(
-                'INSERT INTO products (seller_id, category_id, title, description, price, product_condition, location, image_path, status)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                'INSERT INTO products (seller_id, category_id, title, description, price, product_condition, location, image_path, status, stock_qty)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
             $ins->execute([
                 $userId,
@@ -165,6 +171,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $form['location'],
                 $uploadedPath ?: null,
                 $form['status'],
+                $form['stock_qty'],
             ]);
             $newId = (int)$pdo->lastInsertId();
 
@@ -252,16 +259,24 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
             </div>
 
-            <?php if ($editing): ?>
+            <div class="price-row">
                 <div class="form-group">
-                    <label for="status">Listing Status</label>
-                    <select id="status" name="status" class="form-control">
-                        <option value="available" <?= $form['status'] === 'available' ? 'selected' : '' ?>>Available</option>
-                        <option value="reserved" <?= $form['status'] === 'reserved' ? 'selected' : '' ?>>Reserved</option>
-                        <option value="sold" <?= $form['status'] === 'sold' ? 'selected' : '' ?>>Sold</option>
-                    </select>
+                    <label for="stock_qty">Quantity Available</label>
+                    <input type="number" id="stock_qty" name="stock_qty" class="form-control" min="1" max="9999" value="<?= (int)$form['stock_qty'] ?>" required>
+                    <small class="text-muted">Set to 1 for a single item, or higher if you have multiple in stock.</small>
                 </div>
-            <?php endif; ?>
+
+                <?php if ($editing): ?>
+                    <div class="form-group">
+                        <label for="status">Listing Status</label>
+                        <select id="status" name="status" class="form-control">
+                            <option value="available" <?= $form['status'] === 'available' ? 'selected' : '' ?>>Available</option>
+                            <option value="reserved" <?= $form['status'] === 'reserved' ? 'selected' : '' ?>>Reserved</option>
+                            <option value="sold" <?= $form['status'] === 'sold' ? 'selected' : '' ?>>Sold</option>
+                        </select>
+                    </div>
+                <?php endif; ?>
+            </div>
 
             <div class="form-group">
                 <label for="description">Detailed Description</label>
