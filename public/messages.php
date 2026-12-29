@@ -70,7 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $activeThread) {
         }
 
         if ($filtered['redacted']) {
-            set_flash('warning', 'Phone numbers and external links are masked until an order is paid on MSU Plug.');
+            set_flash('warning', 'Numbers, spelled-out numbers, and external links are banned until an order is paid on MSU Plug.');
         }
 
         redirect_to('messages.php?inquiry=' . $activeInquiryId);
@@ -179,7 +179,7 @@ require_once __DIR__ . '/../includes/header.php';
 
                     <?php if (!$threadHasPaidOrder): ?>
                         <div class="safety-box mt-1" style="font-size:0.8rem; padding:0.55rem 0.8rem;">
-                            Keep deals on MSU Plug: phone numbers and external links unlock once an order is paid on-platform.
+                            Keep deals on MSU Plug: numbers, spelled-out numbers, and external links are blocked until an order is paid on-platform.
                         </div>
                     <?php endif; ?>
 
@@ -200,7 +200,7 @@ require_once __DIR__ . '/../includes/header.php';
                         <input type="hidden" name="action" value="send_reply">
                         <input type="hidden" name="inquiry_id" value="<?= $activeInquiryId ?>">
                         <div style="display:flex; gap:0.6rem; align-items:flex-end;">
-                            <textarea name="message_text" rows="2" class="form-control" required placeholder="Write a reply... (e.g., Let's meet at Main Gate at 3 PM)"></textarea>
+                            <textarea name="message_text" rows="2" class="form-control" required placeholder="<?= $threadHasPaidOrder ? "Write a reply... (e.g., Let's meet at Main Gate at 3 PM)" : "Write a reply... (e.g., Let's meet at Main Gate this afternoon)" ?>"></textarea>
                             <button type="submit" class="btn btn-primary">Send</button>
                         </div>
                     </form>

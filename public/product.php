@@ -78,7 +78,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $pdo->commit();
             if ($filtered['redacted']) {
-                set_flash('warning', 'Enquiry sent! Phone numbers and external links are hidden in chat until an order is paid on MSU Plug.');
+                set_flash('warning', 'Enquiry sent! Numbers, spelled-out numbers, and external links are blocked in chat until an order is paid on MSU Plug.');
             } else {
                 set_flash('success', 'Your enquiry has been sent to ' . pii_decrypt($product['seller_name']) . '. Check Messages for replies.');
             }
@@ -121,7 +121,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!in_array($meetup, CAMPUS_LOCATIONS, true)) {
             $meetup = $product['location'];
         }
-        $notes = mb_substr(trim((string)($_POST['notes'] ?? '')), 0, 500);
+        $notes = sanitize_offplatform_contact(
+            mb_substr(trim((string)($_POST['notes'] ?? '')), 0, 500),
+            false
+        )['text'];
 
         $pdo->beginTransaction();
         try {
@@ -477,7 +480,7 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
             <div class="form-group">
                 <label for="orderNotes">Preferred Time / Notes</label>
-                <textarea id="orderNotes" name="notes" rows="2" class="form-control" placeholder="e.g. Today 3:30 PM at Student Center benches"></textarea>
+                <textarea id="orderNotes" name="notes" rows="2" class="form-control" placeholder="e.g. Today afternoon at Student Center benches"></textarea>
             </div>
             <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
                 <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
@@ -511,7 +514,7 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
             <div class="form-group">
                 <label for="mpesaOrderNotes">Pickup Note (optional)</label>
-                <textarea id="mpesaOrderNotes" name="notes" rows="2" class="form-control" placeholder="e.g. Pickup at Student Center after 2 PM"></textarea>
+                <textarea id="mpesaOrderNotes" name="notes" rows="2" class="form-control" placeholder="e.g. Pickup at Student Center after class"></textarea>
             </div>
             <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
                 <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>

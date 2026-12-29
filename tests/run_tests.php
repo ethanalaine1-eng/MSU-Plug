@@ -388,6 +388,21 @@ assert_true(mask_phone_number('0712 345 678') === '0712 *** 78', 'Privacy: mask_
 $filteredChat = sanitize_offplatform_contact('Call me on 0720084300 or https://wa.me/254720084300', false);
 assert_true($filteredChat['redacted'] === true && !str_contains($filteredChat['text'], '0720084300') && !str_contains($filteredChat['text'], 'wa.me'), 'Chat Protection: Masks phone numbers and WhatsApp links before a paid order');
 
+$obfuscatedChat = sanitize_offplatform_contact('Text 07s200bd84nfd300 or ０７２０ and 3 pm', false);
+assert_true($obfuscatedChat['redacted'] === true && preg_match('/\d/', $obfuscatedChat['text']) === 0, 'Chat Protection: Blocks mixed letter-digit obfuscation (07s200bd84nfd300) and all digits');
+
+$spelledChat = sanitize_offplatform_contact('we mzee zero seven two zero or zeroseventwo or z.e.r.o or sifuri saba mbili', false);
+assert_true(
+    $spelledChat['redacted'] === true
+    && !preg_match('/\b(zero|seven|two|sifuri|saba|mbili)\b/i', $spelledChat['text'])
+    && !str_contains(strtolower($spelledChat['text']), 'zeroseventwo')
+    && str_contains($spelledChat['text'], 'we mzee'),
+    'Chat Protection: Blocks spelled-out, glued, spaced, and Swahili numbers before payment'
+);
+
+$safeNormalChat = sanitize_offplatform_contact('Oh okay, is someone selling the double bed?', false);
+assert_true($safeNormalChat['redacted'] === false && $safeNormalChat['text'] === 'Oh okay, is someone selling the double bed?', 'Chat Protection: Preserves normal conversation without false positives');
+
 $allowedChat = sanitize_offplatform_contact('Meet me, my number is 0712345678', true);
 assert_true($allowedChat['redacted'] === false && str_contains($allowedChat['text'], '0712345678'), 'Chat Protection: Allows contact sharing once an order is paid');
 

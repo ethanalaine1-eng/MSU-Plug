@@ -310,7 +310,46 @@ function has_paid_order_between(PDO $pdo, int $userA, int $userB, ?int $productI
 }
 
 /**
- * Masks phone numbers and external chat/payment links in messages until an order is paid on-platform.
+ * Normalizes invisible characters and fancy Unicode digits so obfuscated numbers cannot bypass chat filters.
+ */
+function normalize_contact_scan_text(string $message): string
+{
+    $cleaned = preg_replace('/[\x{200B}-\x{200D}\x{FEFF}\x{00AD}\x{20E3}\x{FE0E}\x{FE0F}]/u', '', $message);
+    if (!is_string($cleaned)) {
+        $cleaned = $message;
+    }
+
+    static $digitMap = null;
+    if ($digitMap === null) {
+        $digitMap = [];
+        $ranges = [
+            0xFF10, // Fullwidth 0-9
+            0x1D7CE, // Math bold 0-9
+            0x1D7D8, // Math double-struck 0-9
+            0x1D7E2, // Math sans-serif 0-9
+            0x1D7EC, // Math sans-serif bold 0-9
+            0x1D7F6, // Math monospace 0-9
+        ];
+        foreach ($ranges as $base) {
+            for ($d = 0; $d <= 9; $d++) {
+                $digitMap[mb_chr($base + $d, 'UTF-8')] = (string)$d;
+            }
+        }
+        $extraDigits = [
+            '⁰' => '0', '¹' => '1', '²' => '2', '³' => '3', '⁴' => '4', '⁵' => '5', '⁶' => '6', '⁷' => '7', '⁸' => '8', '⁹' => '9',
+            '₀' => '0', '₁' => '1', '₂' => '2', '₃' => '3', '₄' => '4', '₅' => '5', '₆' => '6', '₇' => '7', '₈' => '8', '₉' => '9',
+            '⓪' => '0', '①' => '1', '②' => '2', '③' => '3', '④' => '4', '⑤' => '5', '⑥' => '6', '⑦' => '7', '⑧' => '8', '⑨' => '9',
+            '❶' => '1', '❷' => '2', '❸' => '3', '❹' => '4', '❺' => '5', '❻' => '6', '❼' => '7', '❽' => '8', '❾' => '9',
+        ];
+        $digitMap = array_merge($digitMap, $extraDigits);
+    }
+
+    return strtr($cleaned, $digitMap);
+}
+
+/**
+ * Masks all numbers (digits, obfuscated alphanumeric numbers, and spelled-out numbers)
+ * plus external chat/contact links in messages until an order is paid on-platform.
  */
 function sanitize_offplatform_contact(string $message, bool $allowContacts): array
 {
@@ -318,26 +357,104 @@ function sanitize_offplatform_contact(string $message, bool $allowContacts): arr
         return ['text' => $message, 'redacted' => false];
     }
 
+    $placeholder = '[contact hidden until order paid]';
     $redacted = false;
-    $patterns = [
-        '/(?:\+?254|0)[\s\-]?(?:[17]\d(?:[\s\-]?\d){7})/i',
-        '/\b\d[\d\s\-]{7,13}\d\b/',
-        '/(?:https?:\/\/)?(?:wa\.me|api\.whatsapp\.com|chat\.whatsapp\.com|t\.me)\/\S+/i',
-    ];
+    $sanitized = normalize_contact_scan_text($message);
 
-    $sanitized = $message;
-    foreach ($patterns as $pat) {
+    $replaceWith = static function (string $pattern, string $subject, callable $callback = null) use (&$redacted, $placeholder): string {
         $next = preg_replace_callback(
-            $pat,
-            static function () use (&$redacted): string {
+            $pattern,
+            static function (array $m) use (&$redacted, $placeholder, $callback): string {
+                if ($callback !== null) {
+                    return $callback($m);
+                }
                 $redacted = true;
-                return '[contact hidden until order paid]';
+                return $placeholder;
             },
-            $sanitized
+            $subject
         );
-        if (is_string($next)) {
-            $sanitized = $next;
+        return is_string($next) ? $next : $subject;
+    };
+
+    // 1. External links, emails, and chat handles
+    $linkPatterns = [
+        '/(?:https?:\/\/|www\.)\S+/i',
+        '/(?:wa\.me|api\.whatsapp\.com|chat\.whatsapp\.com|t\.me|telegram\.me|instagram\.com|ig\.me|fb\.me|m\.me)\S*/i',
+        '/\b[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}\b/i',
+        '/(?:^|(?<=\s))@[A-Za-z0-9_]{3,}\b/',
+    ];
+    foreach ($linkPatterns as $pat) {
+        $sanitized = $replaceWith($pat, $sanitized);
+    }
+
+    // 2. Any numeric digits or mixed digit-letter obfuscations (e.g. 07s200bd84nfd300, 0720084300, 3, +254...)
+    $sanitized = $replaceWith(
+        '/(?:\+\s*)?(?:[^\s()\[\]"\'<>.,!?;:]+\.)*[^\s()\[\]"\'<>.,!?;:]*\d(?:[^\s()\[\]"\'<>.,!?;:]|\.(?=[^\s.,!?;:]))*/',
+        $sanitized
+    );
+
+    // 3. Spelled-out number words (English, Swahili, and common phonetic variants)
+    $numberWords = [
+        'zero', 'nought', 'naught', 'nil', 'zilch',
+        'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
+        'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen',
+        'twenty', 'thirty', 'forty', 'fourty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety',
+        'hundred', 'thousand', 'million', 'billion',
+        'sifuri', 'sufuri', 'moja', 'mbili', 'tatu', 'nne', 'tano', 'sita', 'saba', 'nane', 'tisa', 'kumi',
+        'ishirini', 'thelathini', 'arobaini', 'hamsini', 'sitini', 'sabini', 'themanini', 'tisini', 'mia', 'elfu', 'milioni',
+        'wun', 'tuu', 'thrii', 'fow', 'faiv', 'siks', 'sevn', 'seve', 'eit', 'nain',
+    ];
+    $wordUnion = implode('|', $numberWords);
+    $gluedUnion = $wordUnion . '|oh|o';
+
+    // Spaced/punctuated single-letter number spellings (e.g. "z e r o", "s.e.v.e.n", "t-w-o")
+    $sanitized = $replaceWith(
+        '/\b[A-Za-z](?:[\s.\-_]+[A-Za-z]){2,}\b/',
+        $sanitized,
+        static function (array $m) use (&$redacted, $placeholder, $gluedUnion): string {
+            $compact = strtolower(preg_replace('/[\s.\-_]+/', '', $m[0]) ?? '');
+            if ($compact !== '' && preg_match('/^(?:' . $gluedUnion . ')+$/', $compact) === 1) {
+                $redacted = true;
+                return $placeholder;
+            }
+            return $m[0];
         }
+    );
+
+    // Glued multi-number spellings inside one token (e.g. "zeroseventwo", "ohsevenone", "twentyfive")
+    $sanitized = $replaceWith(
+        '/\b[A-Za-z]{5,}\b/',
+        $sanitized,
+        static function (array $m) use (&$redacted, $placeholder, $gluedUnion): string {
+            if (preg_match('/^(?:' . $gluedUnion . '){2,}$/i', $m[0]) === 1) {
+                $redacted = true;
+                return $placeholder;
+            }
+            return $m[0];
+        }
+    );
+
+    // Context-aware number dictation helpers ("oh seven", "o seven", "double zero", "triple five", "seven oh two")
+    $sanitized = $replaceWith(
+        '/\b(?:oh|o|double|triple)\b(?=[\s\-_]+(?:' . $wordUnion . '\b|\[contact hidden until order paid\]))/i',
+        $sanitized
+    );
+    $sanitized = $replaceWith(
+        '/(?:(?:' . $wordUnion . ')\b|\[contact hidden until order paid\])[\s\-_]+\K\b(?:oh|o)\b/i',
+        $sanitized
+    );
+
+    // Standalone spelled-out number words
+    $sanitized = $replaceWith('/\b(?:' . $wordUnion . ')\b/i', $sanitized);
+
+    // Collapse consecutive placeholders cleanly while keeping surrounding spaces intact
+    $collapsed = preg_replace(
+        '/\[contact hidden until order paid\](?:[\s,;:\-\/]*\[contact hidden until order paid\])+/',
+        $placeholder,
+        $sanitized
+    );
+    if (is_string($collapsed)) {
+        $sanitized = $collapsed;
     }
 
     return ['text' => $sanitized, 'redacted' => $redacted];
