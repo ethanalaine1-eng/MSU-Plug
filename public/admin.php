@@ -54,48 +54,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    if ($action === 'admin_set_promo') {
-        $productId = (int)($_POST['product_id'] ?? 0);
-        $salePrice = (float)($_POST['sale_price'] ?? 0);
-        $wasPriceRaw = trim((string)($_POST['compare_price'] ?? ''));
-        $dealLabel = trim((string)($_POST['deal_label'] ?? ''));
-
-        if ($productId <= 0 || $salePrice <= 0 || $salePrice > 10000000) {
-            set_flash('error', 'Please enter a valid offer price in KES.');
-            redirect_to('admin.php?tab=listings');
-        }
-        $wasPrice = null;
-        if ($wasPriceRaw !== '') {
-            if (!is_numeric($wasPriceRaw) || (float)$wasPriceRaw <= $salePrice || (float)$wasPriceRaw > 10000000) {
-                set_flash('error', 'Original ("Was") price must be higher than the offer price to show a % discount.');
-                redirect_to('admin.php?tab=listings');
-            }
-            $wasPrice = (float)$wasPriceRaw;
-        }
-        if ($dealLabel !== '' && !in_array($dealLabel, DEAL_LABELS, true)) {
-            $dealLabel = '';
-        }
-
-        $pdo->prepare('UPDATE products SET price = ?, compare_price = ?, deal_label = ? WHERE product_id = ?')
-            ->execute([$salePrice, $wasPrice, $dealLabel !== '' ? $dealLabel : null, $productId]);
-        set_flash('success', 'Promotional offer updated for listing #' . $productId . '.');
-    }
-
-    if ($action === 'admin_clear_promo') {
-        $productId = (int)($_POST['product_id'] ?? 0);
-        $wasRowStmt = $pdo->prepare('SELECT compare_price FROM products WHERE product_id = ? LIMIT 1');
-        $wasRowStmt->execute([$productId]);
-        $wasVal = $wasRowStmt->fetchColumn();
-        if (is_numeric($wasVal) && (float)$wasVal > 0) {
-            $pdo->prepare('UPDATE products SET price = ?, compare_price = NULL, deal_label = NULL WHERE product_id = ?')
-                ->execute([(float)$wasVal, $productId]);
-        } else {
-            $pdo->prepare('UPDATE products SET compare_price = NULL, deal_label = NULL WHERE product_id = ?')
-                ->execute([$productId]);
-        }
-        set_flash('info', 'Removed promotional offer from listing #' . $productId . '.');
-    }
-
     if ($action === 'toggle_verify') {
         $targetId = (int)($_POST['user_id'] ?? 0);
         if ($targetId === (int)$admin['user_id']) {
@@ -478,43 +436,17 @@ require_once __DIR__ . '/../includes/header.php';
                             <th>Category</th>
                             <th>Price</th>
                             <th>Status</th>
-                            <th>Offer / Promo</th>
                             <th>Set Status</th>
                         </tr>
                     </thead>
                     <tbody>
                         <?php foreach ($allProducts as $p): ?>
-                            <?php $admPct = discount_percent($p['price'], $p['compare_price'] ?? null); ?>
                             <tr>
                                 <td><a href="product.php?id=<?= (int)$p['product_id'] ?>" style="font-weight:600;"><?= e($p['title']) ?></a></td>
                                 <td><?= e_pii($p['seller_name']) ?></td>
                                 <td><?= e($p['category_name']) ?></td>
-                                <td>
-                                    <strong><?= format_kes($p['price']) ?></strong>
-                                    <?php if ($admPct > 0): ?>
-                                        <div style="font-size:0.75rem;"><del class="text-muted"><?= format_kes($p['compare_price']) ?></del> <span class="badge badge-warning">-<?= $admPct ?>%</span></div>
-                                    <?php endif; ?>
-                                </td>
+                                <td><?= format_kes($p['price']) ?></td>
                                 <td><span class="badge <?= status_badge_class($p['status']) ?>"><?= e($p['status']) ?></span></td>
-                                <td>
-                                    <div style="display:flex; gap:0.35rem; flex-wrap:wrap; align-items:center;">
-                                        <button type="button" class="btn btn-sm btn-accent" data-open-modal="adminPromoModal<?= (int)$p['product_id'] ?>">
-                                            <?= ($admPct > 0 || !empty($p['deal_label'])) ? 'Edit Offer' : 'Put on Offer' ?>
-                                        </button>
-                                        <?php if ($admPct > 0 || !empty($p['deal_label'])): ?>
-                                            <?php if (!empty($p['deal_label'])): ?>
-                                                <span class="badge badge-neutral"><?= e($p['deal_label']) ?></span>
-                                            <?php endif; ?>
-                                            <form method="post" action="admin.php" class="inline-form">
-                                                <?= csrf_field() ?>
-                                                <input type="hidden" name="tab" value="listings">
-                                                <input type="hidden" name="action" value="admin_clear_promo">
-                                                <input type="hidden" name="product_id" value="<?= (int)$p['product_id'] ?>">
-                                                <button type="submit" class="btn btn-sm btn-outline">Clear</button>
-                                            </form>
-                                        <?php endif; ?>
-                                    </div>
-                                </td>
                                 <td>
                                     <form method="post" action="admin.php" class="inline-form">
                                         <?= csrf_field() ?>
@@ -833,50 +765,5 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
     <?php endif; ?>
 </div>
-
-<?php if ($tab === 'listings'): ?>
-    <?php foreach ($allProducts as $p): ?>
-        <div class="modal-backdrop" id="adminPromoModal<?= (int)$p['product_id'] ?>" role="dialog" aria-modal="true" aria-labelledby="adminPromoTitle<?= (int)$p['product_id'] ?>">
-            <div class="modal-card">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <h3 id="adminPromoTitle<?= (int)$p['product_id'] ?>" style="margin:0;">Publish Offer (Admin Only)</h3>
-                    <button type="button" class="alert-close" data-close-modal>&times;</button>
-                </div>
-                <p class="text-muted" style="font-size:0.86rem;">
-                    Feature <strong><?= e($p['title']) ?></strong> (Seller: <?= e_pii($p['seller_name']) ?>) in the Campus Clearance banner and Flash Deals strip.
-                </p>
-                <form method="post" action="admin.php">
-                    <?= csrf_field() ?>
-                    <input type="hidden" name="tab" value="listings">
-                    <input type="hidden" name="action" value="admin_set_promo">
-                    <input type="hidden" name="product_id" value="<?= (int)$p['product_id'] ?>">
-                    <div class="price-row">
-                        <div class="form-group">
-                            <label for="admSalePrice<?= (int)$p['product_id'] ?>">Offer / Sale Price (KES)</label>
-                            <input type="number" id="admSalePrice<?= (int)$p['product_id'] ?>" name="sale_price" class="form-control" min="1" step="1" value="<?= (int)$p['price'] ?>" required>
-                        </div>
-                        <div class="form-group">
-                            <label for="admWasPrice<?= (int)$p['product_id'] ?>">Original &ldquo;Was&rdquo; Price (KES)</label>
-                            <input type="number" id="admWasPrice<?= (int)$p['product_id'] ?>" name="compare_price" class="form-control" min="1" step="1" value="<?= !empty($p['compare_price']) ? (int)$p['compare_price'] : '' ?>" placeholder="e.g. <?= (int)ceil((float)$p['price'] * 1.25) ?>">
-                        </div>
-                    </div>
-                    <div class="form-group">
-                        <label for="admDealLabel<?= (int)$p['product_id'] ?>">Deal Badge</label>
-                        <select id="admDealLabel<?= (int)$p['product_id'] ?>" name="deal_label" class="form-control">
-                            <option value="">None (Show % OFF only)</option>
-                            <?php foreach (DEAL_LABELS as $dl): ?>
-                                <option value="<?= e($dl) ?>" <?= ($p['deal_label'] ?? '') === $dl ? 'selected' : '' ?>><?= e($dl) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
-                        <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
-                        <button type="submit" class="btn btn-primary">Publish Offer</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    <?php endforeach; ?>
-<?php endif; ?>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

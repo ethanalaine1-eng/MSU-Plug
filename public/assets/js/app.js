@@ -151,35 +151,6 @@ document.addEventListener('DOMContentLoaded', () => {
             document.querySelectorAll('.trust-popover[open]').forEach((d) => d.removeAttribute('open'));
         }
 
-        // Offer percentage preset buttons in Make Offer modal
-        const offerPresetBtn = target.closest('[data-offer-preset]');
-        if (offerPresetBtn) {
-            const val = offerPresetBtn.getAttribute('data-offer-preset');
-            const offerInput = document.getElementById('offeredPriceInput');
-            if (offerInput && val) offerInput.value = val;
-            return;
-        }
-
-        // Jumia-style promo banner carousel navigation
-        const promoStep = target.closest('[data-promo-step], [data-promo-goto]');
-        if (promoStep) {
-            const slides = Array.from(document.querySelectorAll('#promoCarousel .promo-slide'));
-            const dots = Array.from(document.querySelectorAll('#promoDots .promo-dot'));
-            if (slides.length > 0) {
-                let idx = slides.findIndex((s) => s.classList.contains('active'));
-                if (idx < 0) idx = 0;
-                if (promoStep.hasAttribute('data-promo-goto')) {
-                    idx = parseInt(promoStep.getAttribute('data-promo-goto') || '0', 10);
-                } else {
-                    const delta = parseInt(promoStep.getAttribute('data-promo-step') || '1', 10);
-                    idx = ((idx + delta) % slides.length + slides.length) % slides.length;
-                }
-                slides.forEach((s, i) => s.classList.toggle('active', i === idx));
-                dots.forEach((d, i) => d.classList.toggle('active', i === idx));
-            }
-            return;
-        }
-
         // Copy listing link button
         const copyBtn = target.closest('[data-copy-link]');
         if (copyBtn) {
@@ -693,46 +664,6 @@ document.addEventListener('DOMContentLoaded', () => {
         chatBox.scrollTop = chatBox.scrollHeight;
     }
 
-    // Auto-rotate Campus Deals promo carousel every 5 seconds
-    const promoCarousel = document.getElementById('promoCarousel');
-    if (promoCarousel) {
-        const slides = Array.from(promoCarousel.querySelectorAll('.promo-slide'));
-        const dots = Array.from(document.querySelectorAll('#promoDots .promo-dot'));
-        if (slides.length > 1) {
-            window.setInterval(() => {
-                if (document.hidden) return;
-                const cur = Math.max(0, slides.findIndex((s) => s.classList.contains('active')));
-                const next = (cur + 1) % slides.length;
-                slides.forEach((s, i) => s.classList.toggle('active', i === next));
-                dots.forEach((d, i) => d.classList.toggle('active', i === next));
-            }, 5000);
-        }
-    }
-
-    // Live discount % preview on listing form
-    const sellPriceEl = document.getElementById('price');
-    const comparePriceEl = document.getElementById('compare_price');
-    const discountHintEl = document.getElementById('discountPreviewHint');
-    if (sellPriceEl && comparePriceEl && discountHintEl) {
-        const updateDiscountHint = () => {
-            const p = parseFloat(sellPriceEl.value || '0');
-            const c = parseFloat(comparePriceEl.value || '0');
-            if (!c || c <= 0) {
-                discountHintEl.textContent = '';
-                return;
-            }
-            if (p > 0 && c > p) {
-                const pct = Math.round(((c - p) / c) * 100);
-                discountHintEl.textContent = `Buyers will see a -${pct}% OFF badge.`;
-            } else {
-                discountHintEl.textContent = 'Must be higher than selling price to show a discount.';
-            }
-        };
-        sellPriceEl.addEventListener('input', updateDiscountHint);
-        comparePriceEl.addEventListener('input', updateDiscountHint);
-        updateDiscountHint();
-    }
-
     // Client-side category suggestion, mismatch check & price validation on listing form
     const listingForm = document.getElementById('listingForm');
     if (listingForm) {
@@ -867,7 +798,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const clone = mainEl.cloneNode(true);
         clone.querySelectorAll('.flash-stack, input[name="csrf_token"]').forEach((el) => el.remove());
         clone.querySelectorAll('.modal-backdrop.open').forEach((el) => el.classList.remove('open'));
-        clone.querySelectorAll('#promoCarousel').forEach((el) => el.remove());
         return clone.innerHTML.replace(/\s+/g, ' ').trim();
     };
 
@@ -923,7 +853,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     for (let i = 0; i < curKids.length; i++) {
                         const c = curKids[i];
                         const n = nextKids[i];
-                        if (c.id === 'promoCarousel' || c.outerHTML === n.outerHTML) continue;
+                        if (c.outerHTML === n.outerHTML) continue;
                         if (c.tagName !== n.tagName) {
                             c.replaceWith(document.importNode(n, true));
                             continue;

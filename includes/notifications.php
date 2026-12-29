@@ -130,47 +130,6 @@ function get_user_notifications(PDO $pdo, int $userId, string $role = 'buyer'): 
         }
     }
 
-    // 1b. Pending buyer offers (for sellers) & counter-offers (for buyers)
-    $offerStmt = $pdo->prepare(
-        "SELECT f.offer_id, f.buyer_id, f.seller_id, f.offered_price, f.counter_price, f.status, f.updated_at,
-                p.title AS product_title, b.full_name AS buyer_name, s.full_name AS seller_name
-         FROM offers f
-         JOIN products p ON f.product_id = p.product_id
-         JOIN users b ON f.buyer_id = b.user_id
-         JOIN users s ON f.seller_id = s.user_id
-         WHERE ((f.seller_id = ? AND f.status = 'pending') OR (f.buyer_id = ? AND f.status = 'countered'))
-         ORDER BY f.updated_at DESC, f.offer_id DESC
-         LIMIT 5"
-    );
-    $offerStmt->execute([$userId, $userId]);
-    foreach ($offerStmt->fetchAll() as $oRow) {
-        $orderAlertsCount++;
-        $offerId = (int)$oRow['offer_id'];
-        $pTitle = (string)$oRow['product_title'];
-        $tAgo = time_ago((string)$oRow['updated_at']);
-        if ((int)$oRow['seller_id'] === $userId && $oRow['status'] === 'pending') {
-            $bFirst = explode(' ', pii_decrypt($oRow['buyer_name']))[0] ?: 'Buyer';
-            $items[] = [
-                'id'    => "offer-in-{$offerId}",
-                'type'  => 'order',
-                'title' => 'New Price Offer (' . format_kes($oRow['offered_price']) . ')',
-                'body'  => "{$bFirst} made an offer on \"{$pTitle}\".",
-                'url'   => 'orders.php#offersSection',
-                'time'  => $tAgo,
-            ];
-        } else {
-            $sFirst = explode(' ', pii_decrypt($oRow['seller_name']))[0] ?: 'Seller';
-            $items[] = [
-                'id'    => "offer-cnt-{$offerId}",
-                'type'  => 'order',
-                'title' => 'Counter-Offer (' . format_kes($oRow['counter_price']) . ')',
-                'body'  => "{$sFirst} countered your offer on \"{$pTitle}\".",
-                'url'   => 'orders.php#offersSection',
-                'time'  => $tAgo,
-            ];
-        }
-    }
-
     // 2. Unread Messages
     $msgCountStmt = $pdo->prepare('SELECT COUNT(*) FROM messages WHERE receiver_id = ? AND is_read = 0');
     $msgCountStmt->execute([$userId]);

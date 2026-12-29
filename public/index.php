@@ -19,7 +19,6 @@ $condition = trim((string)($_GET['condition'] ?? ''));
 $minPrice  = trim((string)($_GET['min_price'] ?? ''));
 $maxPrice  = trim((string)($_GET['max_price'] ?? ''));
 $status    = trim((string)($_GET['status'] ?? 'active_only'));
-$dealsOnly = !empty($_GET['deals']);
 $sort      = trim((string)($_GET['sort'] ?? 'newest'));
 
 $where = ["p.status != 'removed'"];
@@ -29,9 +28,6 @@ if ($status === 'available') {
     $where[] = "p.status = 'available'";
 } elseif ($status === 'active_only') {
     $where[] = "p.status IN ('available', 'reserved')";
-}
-if ($dealsOnly) {
-    $where[] = "((p.compare_price IS NOT NULL AND p.compare_price > p.price) OR (p.deal_label IS NOT NULL AND p.deal_label != ''))";
 }
 
 if ($q !== '') {
@@ -69,7 +65,6 @@ if ($maxPrice !== '' && is_numeric($maxPrice)) {
 $orderBy = match ($sort) {
     'price_asc'  => 'p.price ASC, p.created_at DESC',
     'price_desc' => 'p.price DESC, p.created_at DESC',
-    'discount'   => 'CASE WHEN p.compare_price IS NOT NULL AND p.compare_price > p.price THEN ((p.compare_price - p.price) / p.compare_price) ELSE 0 END DESC, p.created_at DESC',
     default      => 'p.created_at DESC, p.product_id DESC',
 };
 
@@ -84,38 +79,6 @@ $sql = "SELECT p.*, c.category_name, u.full_name AS seller_name, u.is_verified A
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $products = $stmt->fetchAll();
-
-// Top Campus Deals & Offers strip (discounted or promo-badged listings, falling back to latest active deals)
-$dealsList = $pdo->query(
-    "SELECT p.*, c.category_name, u.is_verified AS seller_verified
-     FROM products p
-     JOIN categories c ON p.category_id = c.category_id
-     JOIN users u ON p.seller_id = u.user_id
-     WHERE p.status IN ('available', 'reserved')
-       AND u.status = 'active'
-       AND ((p.compare_price IS NOT NULL AND p.compare_price > p.price) OR (p.deal_label IS NOT NULL AND p.deal_label != ''))
-     ORDER BY CASE WHEN p.compare_price IS NOT NULL AND p.compare_price > p.price THEN ((p.compare_price - p.price) / p.compare_price) ELSE 0.05 END DESC, p.created_at DESC
-     LIMIT 10"
-)->fetchAll();
-
-$maxDiscountPct = 0;
-foreach ($dealsList as $dlRow) {
-    $pct = discount_percent($dlRow['price'], $dlRow['compare_price'] ?? null);
-    if ($pct > $maxDiscountPct) {
-        $maxDiscountPct = $pct;
-    }
-}
-$hasAdminPromos = !empty($dealsList);
-if (empty($dealsList)) {
-    $dealsList = $pdo->query(
-        "SELECT p.*, c.category_name, u.is_verified AS seller_verified
-         FROM products p
-         JOIN categories c ON p.category_id = c.category_id
-         JOIN users u ON p.seller_id = u.user_id
-         WHERE p.status = 'available' AND u.status = 'active'
-         ORDER BY p.created_at DESC LIMIT 8"
-    )->fetchAll();
-}
 
 // Categories with live item counts
 $categories = $pdo->query(
@@ -147,20 +110,8 @@ function category_svg(string $icon): string
 
 $pageTitle = 'MSU Plug';
 require_once __DIR__ . '/../includes/header.php';
-$hideHeroAndDeals = ($dealsOnly || $category > 0 || $q !== '' || $location !== '' || $condition !== '' || $minPrice !== '' || $maxPrice !== '');
-$promoThumbs = [];
-foreach ($dealsList as $pThumb) {
-    $imgUrl = product_image_url($pThumb['image_path'] ?? null);
-    if ($imgUrl !== 'assets/img/placeholder-item.png') {
-        $promoThumbs[] = $imgUrl;
-        if (count($promoThumbs) >= 3) {
-            break;
-        }
-    }
-}
 ?>
 
-<?php if (!$hideHeroAndDeals): ?>
 <section class="hero-editorial hero-fullbleed">
     <img class="hero-bg-img" src="assets/img/hero-campus-market.jpg" alt="Maseno University Main Gate">
     <div class="hero-scrim" aria-hidden="true"></div>
@@ -194,123 +145,11 @@ foreach ($dealsList as $pThumb) {
         </div>
     </div>
 </section>
-<?php endif; ?>
-
-<?php if (!$hideHeroAndDeals && ($hasAdminPromos || !empty($dealsList))): ?>
-<div class="container section-block" id="dealsBannerSection" style="padding-top:1.35rem; padding-bottom:0;">
-    <div class="promo-carousel" id="promoCarousel" aria-label="Campus Offers &amp; Deals">
-        <div class="promo-slide active" style="background:linear-gradient(120deg, #6d0e14 0%, #9b1b24 55%, #4a0a0e 100%);">
-            <div class="promo-slide-inner" style="display:flex; align-items:center; justify-content:space-between; gap:1.5rem; width:100%; max-width:none;">
-                <div>
-                    <span class="promo-kicker">MSU PLUG DEALS</span>
-                    <h2 class="promo-headline">CAMPUS CLEARANCE</h2>
-                    <p class="promo-sub">
-                        <?= $maxDiscountPct > 0 ? "UP TO {$maxDiscountPct}% OFF CAMPUS PICKS" : 'LIMITED CAMPUS OFFERS &amp; DEALS' ?>
-                    </p>
-                    <a href="<?= $hasAdminPromos ? 'index.php?deals=1#resultsGrid' : '#resultsGrid' ?>" class="btn promo-cta">Shop Deals &rarr;</a>
-                </div>
-                <?php if (!empty($promoThumbs)): ?>
-                    <div class="promo-thumbs" aria-hidden="true" style="display:flex; gap:0.65rem; flex-wrap:wrap;">
-                        <?php foreach ($promoThumbs as $thumbUrl): ?>
-                            <img src="<?= e($thumbUrl) ?>" alt="" style="width:82px; height:82px; object-fit:cover; border-radius:10px; border:2px solid rgba(255,255,255,0.45);">
-                        <?php endforeach; ?>
-                    </div>
-                <?php endif; ?>
-            </div>
-        </div>
-        <div class="promo-slide" style="background:linear-gradient(120deg, #113a2b 0%, #1d5c45 55%, #0b281d 100%);">
-            <div class="promo-slide-inner" style="display:flex; align-items:center; justify-content:space-between; gap:1.5rem; width:100%; max-width:none;">
-                <div>
-                    <span class="promo-kicker">FLASH OFFERS</span>
-                    <h2 class="promo-headline">SEMESTER DEALS</h2>
-                    <p class="promo-sub">TEXTBOOKS, ELECTRONICS, FASHION &amp; HOSTEL GEAR</p>
-                    <a href="index.php?sort=discount#resultsGrid" class="btn promo-cta">Explore Offers &rarr;</a>
-                </div>
-                <?php if (!empty($promoThumbs)): ?>
-                    <div class="promo-thumbs" aria-hidden="true" style="display:flex; gap:0.65rem; flex-wrap:wrap;">
-                        <?php foreach ($promoThumbs as $thumbUrl): ?>
-                            <img src="<?= e($thumbUrl) ?>" alt="" style="width:82px; height:82px; object-fit:cover; border-radius:10px; border:2px solid rgba(255,255,255,0.45);">
-                        <?php endforeach; ?>
-                    </div>
-                <?php endif; ?>
-            </div>
-        </div>
-        <div class="promo-slide" style="background:linear-gradient(120deg, #9a4a0a 0%, #c86414 55%, #6d3305 100%);">
-            <div class="promo-slide-inner" style="display:flex; align-items:center; justify-content:space-between; gap:1.5rem; width:100%; max-width:none;">
-                <div>
-                    <span class="promo-kicker">NAME YOUR PRICE</span>
-                    <h2 class="promo-headline">MAKE AN OFFER</h2>
-                    <p class="promo-sub">SEND OFFERS TO SELLERS &amp; PAY SAFELY WITH M-PESA</p>
-                    <a href="#resultsGrid" class="btn promo-cta">Browse Listings &rarr;</a>
-                </div>
-                <?php if (!empty($promoThumbs)): ?>
-                    <div class="promo-thumbs" aria-hidden="true" style="display:flex; gap:0.65rem; flex-wrap:wrap;">
-                        <?php foreach ($promoThumbs as $thumbUrl): ?>
-                            <img src="<?= e($thumbUrl) ?>" alt="" style="width:82px; height:82px; object-fit:cover; border-radius:10px; border:2px solid rgba(255,255,255,0.45);">
-                        <?php endforeach; ?>
-                    </div>
-                <?php endif; ?>
-            </div>
-        </div>
-        <button type="button" class="promo-nav promo-prev" data-promo-step="-1" aria-label="Previous promo slide">&lsaquo;</button>
-        <button type="button" class="promo-nav promo-next" data-promo-step="1" aria-label="Next promo slide">&rsaquo;</button>
-        <div class="promo-dots" id="promoDots">
-            <button type="button" class="promo-dot active" data-promo-goto="0" aria-label="Slide 1"></button>
-            <button type="button" class="promo-dot" data-promo-goto="1" aria-label="Slide 2"></button>
-            <button type="button" class="promo-dot" data-promo-goto="2" aria-label="Slide 3"></button>
-        </div>
-    </div>
-
-    <?php if (count($dealsList) >= 2): ?>
-        <div class="deals-shelf <?= $hasAdminPromos ? 'mt-2' : '' ?>">
-            <div class="deals-shelf-head">
-                <div>
-                    <h2><?= $hasAdminPromos ? 'Campus Offers' : 'Recent Finds' ?></h2>
-                </div>
-                <a href="<?= $hasAdminPromos ? 'index.php?deals=1#resultsGrid' : '#resultsGrid' ?>" class="btn btn-sm btn-accent">See All &rarr;</a>
-            </div>
-            <div class="deals-strip" aria-label="Featured campus items">
-                <?php foreach ($dealsList as $dItem): ?>
-                    <?php $dPct = discount_percent($dItem['price'], $dItem['compare_price'] ?? null); ?>
-                    <a href="product.php?id=<?= (int)$dItem['product_id'] ?>" class="deal-mini-card">
-                        <div class="deal-mini-thumb">
-                            <img src="<?= e(product_image_url($dItem['image_path'])) ?>" alt="<?= e($dItem['title']) ?>" loading="lazy">
-                            <?php if ($dPct > 0): ?>
-                                <span class="discount-pill">-<?= $dPct ?>%</span>
-                            <?php elseif (!empty($dItem['deal_label'])): ?>
-                                <span class="discount-pill promo"><?= e($dItem['deal_label']) ?></span>
-                            <?php endif; ?>
-                        </div>
-                        <div class="deal-mini-body">
-                            <div class="deal-mini-title"><?= e($dItem['title']) ?></div>
-                            <div class="deal-mini-price"><?= format_kes($dItem['price']) ?></div>
-                            <?php if ($dPct > 0): ?>
-                                <del class="deal-was-price"><?= format_kes($dItem['compare_price']) ?></del>
-                            <?php endif; ?>
-                        </div>
-                    </a>
-                <?php endforeach; ?>
-            </div>
-        </div>
-    <?php endif; ?>
-</div>
-<?php endif; ?>
 
 <div class="container section-block" id="catalog">
-    <?php if ($dealsOnly): ?>
-        <div class="card mb-2" style="background:linear-gradient(120deg, #6d0e14 0%, #9b1b24 100%); color:#fff; border:none; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
-            <div>
-                <span class="promo-kicker">MSU PLUG DEALS</span>
-                <h2 style="margin:0.3rem 0 0.15rem; color:#fff; font-size:1.35rem;">Active Campus Deals &amp; Discounts</h2>
-                <p style="margin:0; font-size:0.86rem; color:rgba(255,255,255,0.88);">Discounted listings and featured offers verified by MSU Plug.</p>
-            </div>
-            <a href="index.php#catalog" class="btn btn-sm promo-cta">&larr; View All Listings</a>
-        </div>
-    <?php endif; ?>
-
     <div class="section-head">
         <h2>Browse by category</h2>
-        <?php if ($category > 0 || $q !== '' || $location !== '' || $condition !== '' || $dealsOnly): ?>
+        <?php if ($category > 0 || $q !== '' || $location !== '' || $condition !== ''): ?>
             <a href="index.php#catalog" style="font-size:0.88rem; font-weight:600;">Clear all filters &rarr;</a>
         <?php else: ?>
             <span class="text-muted" style="font-size:0.88rem;">Select a category to filter Maseno campus listings</span>
@@ -354,26 +193,12 @@ foreach ($dealsList as $pThumb) {
                 'min_price' => $minPrice !== '' ? $minPrice : null,
                 'max_price' => $maxPrice !== '' ? $maxPrice : null,
                 'status' => $status !== 'active_only' ? $status : null,
-                'deals' => $dealsOnly ? '1' : null,
                 'sort' => $sort !== 'newest' ? $sort : null,
             ], static fn($v) => $v !== null);
             $zUrl = 'index.php' . (!empty($zParams) ? '?' . http_build_query($zParams) : '') . '#catalog';
         ?>
             <a href="<?= e($zUrl) ?>" class="zone-chip <?= $location === $zVal ? 'active' : '' ?>"><?= e($zLabel) ?></a>
         <?php endforeach; ?>
-        <?php
-        $dealsToggleParams = array_filter([
-            'q' => $q !== '' ? $q : null,
-            'category' => $category > 0 ? $category : null,
-            'location' => $location !== '' ? $location : null,
-            'condition' => $condition !== '' ? $condition : null,
-            'deals' => $dealsOnly ? null : '1',
-        ], static fn($v) => $v !== null);
-        $dealsToggleUrl = 'index.php' . (!empty($dealsToggleParams) ? '?' . http_build_query($dealsToggleParams) : '') . '#catalog';
-        ?>
-        <a href="<?= e($dealsToggleUrl) ?>" class="zone-chip <?= $dealsOnly ? 'active' : '' ?>" style="<?= $dealsOnly ? '' : 'border-color:#f59e0b; color:#9a3412; background:#fff7ed;' ?>">
-            Deals &amp; Discounts
-        </a>
     </div>
 
     <?php
@@ -384,7 +209,6 @@ foreach ($dealsList as $pThumb) {
     if ($condition !== '') $activeFilterCount++;
     if ($minPrice !== '' || $maxPrice !== '') $activeFilterCount++;
     if ($status !== 'active_only') $activeFilterCount++;
-    if ($dealsOnly) $activeFilterCount++;
     if ($sort !== 'newest') $activeFilterCount++;
     ?>
     <div class="market-layout filters-collapsed" id="marketLayout">
@@ -456,15 +280,9 @@ foreach ($dealsList as $pThumb) {
                     <label for="filterSort">Sort By</label>
                     <select id="filterSort" name="sort" class="form-control">
                         <option value="newest" <?= $sort === 'newest' ? 'selected' : '' ?>>Newest First</option>
-                        <option value="discount" <?= $sort === 'discount' ? 'selected' : '' ?>>Biggest Discount (% Off)</option>
                         <option value="price_asc" <?= $sort === 'price_asc' ? 'selected' : '' ?>>Price: Low to High</option>
                         <option value="price_desc" <?= $sort === 'price_desc' ? 'selected' : '' ?>>Price: High to Low</option>
                     </select>
-                </div>
-
-                <div class="form-group" style="display:flex; align-items:center; gap:0.45rem;">
-                    <input type="checkbox" id="filterDeals" name="deals" value="1" <?= $dealsOnly ? 'checked' : '' ?> style="width:15px; height:15px; accent-color:var(--primary);">
-                    <label for="filterDeals" style="margin:0; font-weight:500; cursor:pointer;">Show Deals &amp; Offers Only</label>
                 </div>
 
                 <div style="display:flex; gap:0.5rem;">
@@ -498,11 +316,9 @@ foreach ($dealsList as $pThumb) {
                     <?php if ($minPrice !== ''): ?><input type="hidden" name="min_price" value="<?= e($minPrice) ?>"><?php endif; ?>
                     <?php if ($maxPrice !== ''): ?><input type="hidden" name="max_price" value="<?= e($maxPrice) ?>"><?php endif; ?>
                     <?php if ($status !== 'active_only'): ?><input type="hidden" name="status" value="<?= e($status) ?>"><?php endif; ?>
-                    <?php if ($dealsOnly): ?><input type="hidden" name="deals" value="1"><?php endif; ?>
                     <label for="quickSort" class="text-muted" style="font-size:0.82rem; font-weight:600;">Sort:</label>
                     <select id="quickSort" name="sort" class="form-control" data-auto-submit style="width:auto; min-width:155px; padding:0.35rem 0.65rem; font-size:0.84rem;">
                         <option value="newest" <?= $sort === 'newest' ? 'selected' : '' ?>>Newest First</option>
-                        <option value="discount" <?= $sort === 'discount' ? 'selected' : '' ?>>Biggest Discount</option>
                         <option value="price_asc" <?= $sort === 'price_asc' ? 'selected' : '' ?>>Price: Low to High</option>
                         <option value="price_desc" <?= $sort === 'price_desc' ? 'selected' : '' ?>>Price: High to Low</option>
                     </select>
@@ -518,18 +334,12 @@ foreach ($dealsList as $pThumb) {
             <?php else: ?>
                 <div class="product-grid">
                     <?php foreach ($products as $item): ?>
-                        <?php $itemDiscountPct = discount_percent($item['price'], $item['compare_price'] ?? null); ?>
                         <article class="product-card">
                             <a href="product.php?id=<?= (int)$item['product_id'] ?>" class="product-thumb">
                                 <img src="<?= e(product_image_url($item['image_path'])) ?>" alt="<?= e($item['title']) ?>" loading="lazy">
                                 <span class="badge <?= status_badge_class($item['status']) ?> badge-status">
                                     <?= e($item['status']) ?>
                                 </span>
-                                <?php if ($itemDiscountPct > 0): ?>
-                                    <span class="discount-pill">-<?= $itemDiscountPct ?>%</span>
-                                <?php elseif (!empty($item['deal_label'])): ?>
-                                    <span class="discount-pill promo"><?= e($item['deal_label']) ?></span>
-                                <?php endif; ?>
                                 <?php if ((int)($item['photo_count'] ?? 0) > 1): ?>
                                     <span class="badge-photos" title="<?= (int)$item['photo_count'] ?> photos">
                                         <?= (int)$item['photo_count'] ?> photos
@@ -551,12 +361,7 @@ foreach ($dealsList as $pThumb) {
                                         <?= e($item['title']) ?>
                                     </a>
                                 </h3>
-                                <div class="product-price" style="display:flex; align-items:baseline; gap:0.45rem; flex-wrap:wrap;">
-                                    <span><?= format_kes($item['price']) ?></span>
-                                    <?php if ($itemDiscountPct > 0): ?>
-                                        <del class="deal-was-price"><?= format_kes($item['compare_price']) ?></del>
-                                    <?php endif; ?>
-                                </div>
+                                <div class="product-price"><?= format_kes($item['price']) ?></div>
                                 <div class="product-meta">
                                     <span><?= e($item['location']) ?></span>
                                     <span>

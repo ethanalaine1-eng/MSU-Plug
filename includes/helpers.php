@@ -36,18 +36,6 @@ function format_kes(float|int|string $amount): string
     return 'KES ' . number_format((float)$amount, 0, '.', ',');
 }
 
-const DEAL_LABELS = ['Flash Deal', 'Clearance', 'Student Offer', 'Bundle Deal', 'Semester Sale'];
-
-function discount_percent(float|int|string $price, float|int|string|null $comparePrice): int
-{
-    $p = (float)$price;
-    $c = (float)($comparePrice ?? 0);
-    if ($p <= 0 || $c <= $p) {
-        return 0;
-    }
-    return max(1, min(95, (int)round((($c - $p) / $c) * 100)));
-}
-
 /**
  * Parses a database timestamp (stored in UTC) into a Unix timestamp reliably regardless of PHP display timezone.
  */
