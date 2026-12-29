@@ -376,14 +376,24 @@ foreach ($dealsList as $pThumb) {
         </a>
     </div>
 
-    <div class="market-layout">
-        <!-- Filter Sidebar -->
-        <?php $hasActiveFilter = ($category > 0 || $q !== '' || $location !== '' || $condition !== '' || $minPrice !== '' || $maxPrice !== '' || $status !== 'active_only' || $dealsOnly || $sort !== 'newest'); ?>
-        <aside class="filter-card <?= $hasActiveFilter ? 'open' : '' ?>" id="filterCard">
-            <div class="filter-head-row">
+    <?php
+    $activeFilterCount = 0;
+    if ($category > 0) $activeFilterCount++;
+    if ($q !== '') $activeFilterCount++;
+    if ($location !== '') $activeFilterCount++;
+    if ($condition !== '') $activeFilterCount++;
+    if ($minPrice !== '' || $maxPrice !== '') $activeFilterCount++;
+    if ($status !== 'active_only') $activeFilterCount++;
+    if ($dealsOnly) $activeFilterCount++;
+    if ($sort !== 'newest') $activeFilterCount++;
+    ?>
+    <div class="market-layout filters-collapsed" id="marketLayout">
+        <!-- Collapsible Filter Sidebar -->
+        <aside class="filter-card" id="filterCard">
+            <div class="filter-head-row" style="margin-bottom:0.9rem;">
                 <h3>Filter &amp; Refine</h3>
-                <button type="button" class="btn btn-outline btn-sm filter-toggle-btn" id="filterToggleBtn" aria-expanded="<?= $hasActiveFilter ? 'true' : 'false' ?>" aria-controls="filterFormBody">
-                    <?= $hasActiveFilter ? 'Hide filters' : 'Show filters' ?>
+                <button type="button" class="btn btn-outline btn-sm" data-toggle-filters aria-expanded="false" aria-controls="filterCard">
+                    Hide
                 </button>
             </div>
             <div class="filter-form-body" id="filterFormBody">
@@ -477,7 +487,10 @@ foreach ($dealsList as $pThumb) {
                     </h2>
                     <span class="text-muted" style="font-size:0.84rem;">Meet at public campus spots &amp; inspect before paying.</span>
                 </div>
-                <form action="index.php#catalog" method="get" class="results-sort-form">
+                <form action="index.php#catalog" method="get" class="results-sort-form" style="display:flex; align-items:center; gap:0.55rem; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-outline btn-sm" id="filterToggleBtn" data-toggle-filters data-active-count="<?= $activeFilterCount ?>" aria-expanded="false" aria-controls="filterCard">
+                        Filters<?= $activeFilterCount > 0 ? ' (' . $activeFilterCount . ')' : '' ?>
+                    </button>
                     <?php if ($q !== ''): ?><input type="hidden" name="q" value="<?= e($q) ?>"><?php endif; ?>
                     <?php if ($category > 0): ?><input type="hidden" name="category" value="<?= $category ?>"><?php endif; ?>
                     <?php if ($location !== ''): ?><input type="hidden" name="location" value="<?= e($location) ?>"><?php endif; ?>

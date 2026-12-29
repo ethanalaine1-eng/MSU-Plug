@@ -57,14 +57,24 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        // Mobile catalog filter toggle
-        const filterToggleBtn = target.closest('#filterToggleBtn');
+        // Collapsible catalog filters toggle (desktop + mobile)
+        const filterToggleBtn = target.closest('[data-toggle-filters], #filterToggleBtn');
         if (filterToggleBtn) {
+            const marketLayout = document.getElementById('marketLayout');
             const filterCard = document.getElementById('filterCard');
-            if (filterCard) {
-                const isOpen = filterCard.classList.toggle('open');
-                filterToggleBtn.setAttribute('aria-expanded', String(isOpen));
-                filterToggleBtn.textContent = isOpen ? 'Hide filters' : 'Show filters';
+            const barBtn = document.getElementById('filterToggleBtn');
+            if (marketLayout && filterCard) {
+                const isCollapsedNow = marketLayout.classList.toggle('filters-collapsed');
+                const isOpen = !isCollapsedNow;
+                filterCard.classList.toggle('open', isOpen);
+                document.querySelectorAll('[data-toggle-filters]').forEach((b) => {
+                    b.setAttribute('aria-expanded', String(isOpen));
+                });
+                if (barBtn) {
+                    const cnt = parseInt(barBtn.getAttribute('data-active-count') || '0', 10);
+                    const suffix = cnt > 0 ? ` (${cnt})` : '';
+                    barBtn.textContent = isOpen ? `Hide Filters${suffix}` : `Filters${suffix}`;
+                }
             }
             return;
         }

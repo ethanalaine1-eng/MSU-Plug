@@ -770,6 +770,14 @@ img {
     align-items: start;
 }
 
+.market-layout.filters-collapsed {
+    grid-template-columns: 1fr;
+}
+
+.market-layout.filters-collapsed .filter-card {
+    display: none;
+}
+
 .filter-card, .card {
     background: var(--surface);
     border: 1px solid var(--border);
@@ -2525,18 +2533,6 @@ img {
 @media (max-width: 980px) {
     .admin-cat-layout {
         grid-template-columns: 1fr;
-    }
-
-    .filter-toggle-btn {
-        display: inline-flex;
-    }
-
-    .filter-card:not(.open) .filter-head-row {
-        margin-bottom: 0;
-    }
-
-    .filter-card:not(.open) .filter-form-body {
-        display: none;
     }
 }
 
