@@ -324,7 +324,7 @@ require_once __DIR__ . '/../includes/header.php';
         $dealsToggleUrl = 'index.php' . (!empty($dealsToggleParams) ? '?' . http_build_query($dealsToggleParams) : '') . '#catalog';
         ?>
         <a href="<?= e($dealsToggleUrl) ?>" class="zone-chip <?= $dealsOnly ? 'active' : '' ?>" style="<?= $dealsOnly ? '' : 'border-color:#f59e0b; color:#9a3412; background:#fff7ed;' ?>">
-            &#128293; Deals &amp; Discounts
+            Deals &amp; Discounts
         </a>
     </div>
 
@@ -471,7 +471,7 @@ require_once __DIR__ . '/../includes/header.php';
                                 <?php endif; ?>
                                 <?php if ((int)($item['photo_count'] ?? 0) > 1): ?>
                                     <span class="badge-photos" title="<?= (int)$item['photo_count'] ?> photos">
-                                        &#128247; <?= (int)$item['photo_count'] ?>
+                                        <?= (int)$item['photo_count'] ?> photos
                                     </span>
                                 <?php endif; ?>
                             </a>

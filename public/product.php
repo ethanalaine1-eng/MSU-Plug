@@ -435,7 +435,7 @@ require_once __DIR__ . '/../includes/header.php';
                                 <input type="hidden" name="action" value="toggle_watchlist">
                                 <input type="hidden" name="product_id" value="<?= (int)$product['product_id'] ?>">
                                 <button type="submit" class="btn btn-sm <?= $isSaved ? 'btn-primary' : 'btn-outline' ?>" style="border-radius:999px;">
-                                    <?= $isSaved ? '&#9829; Saved' : '&#9825; Save' ?>
+                                    <?= $isSaved ? 'Saved' : 'Save' ?>
                                 </button>
                             </form>
                         <?php endif; ?>

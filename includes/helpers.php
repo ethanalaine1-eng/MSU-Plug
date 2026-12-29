@@ -586,8 +586,10 @@ function render_trust_badge_with_breakdown(array $b): string
         ? ((int)$b['response_rate'] . '% (' . (int)$b['responded_inquiries'] . '/' . (int)$b['total_inquiries'] . ' replied)')
         : 'New seller';
 
+    $shieldIcon = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>';
+
     return '<details class="trust-popover">'
-        . '<summary class="trust-badge" title="Tap for Trust Score breakdown">&#128737; Trust ' . $score . '/100 <span class="trust-caret" aria-hidden="true">&#9662;</span></summary>'
+        . '<summary class="trust-badge" title="Tap for Trust Score breakdown">' . $shieldIcon . ' Trust ' . $score . '/100 <span class="trust-caret" aria-hidden="true">&#9662;</span></summary>'
         . '<div class="trust-popover-card">'
         . '<div class="trust-popover-head"><strong>Trust Score Breakdown</strong><span>' . $score . '/100</span></div>'
         . '<ul class="trust-breakdown-list">'
