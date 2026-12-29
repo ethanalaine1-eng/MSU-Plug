@@ -467,5 +467,14 @@ assert_true(
     'Trust Score: Breakdown popover computes all reliability factors accurately'
 );
 
+// Security Hardening Verification (.htaccess isolation for InfinityFree htdocs deployments)
+assert_true(
+    file_exists(__DIR__ . '/../config/.htaccess')
+    && file_exists(__DIR__ . '/../database/.htaccess')
+    && file_exists(__DIR__ . '/../includes/.htaccess')
+    && file_exists(__DIR__ . '/../tests/.htaccess'),
+    'Security: Internal config, database, includes, and tests directories are protected by .htaccess'
+);
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed > 0 ? 1 : 0);

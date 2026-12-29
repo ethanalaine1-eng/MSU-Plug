@@ -26,6 +26,9 @@ function send_security_headers(): void
     header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
     header('Pragma: no-cache');
     header('Expires: 0');
+    if (is_https_request()) {
+        header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+    }
     header(
         "Content-Security-Policy: default-src 'self'; " .
         "script-src 'self'; " .
@@ -33,7 +36,8 @@ function send_security_headers(): void
         "manifest-src 'self'; " .
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " .
         "font-src 'self' https://fonts.gstatic.com; " .
-        "img-src 'self' data:; " .
+        "img-src 'self' data: blob:; " .
+        "object-src 'none'; " .
         "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
     );
 }

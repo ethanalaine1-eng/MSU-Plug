@@ -208,7 +208,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // Image upload live preview + client-side compression on listing form (up to 4 photos)
+    // Image upload live preview + client-side compression on listing form (supports selecting all at once OR adding one-by-one)
     const imageInput = document.getElementById('productImageInput');
     const previewImg = document.getElementById('productImagePreview');
     const previewGrid = document.getElementById('productPreviewGrid');
@@ -222,18 +222,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const compressImageFile = (file) => new Promise((resolve) => {
         if (!file.type.startsWith('image/') || file.type === 'image/gif') {
-            resolve({ file, origSize: file.size, finalSize: file.size });
+            resolve({ file, origSize: file.size, finalSize: file.size, previewUrl: '' });
             return;
         }
         const img = new Image();
         const objUrl = URL.createObjectURL(file);
         img.onload = () => {
             URL.revokeObjectURL(objUrl);
-            const maxSide = 1400;
+            const maxSide = 1200;
             let w = img.naturalWidth || img.width;
             let h = img.naturalHeight || img.height;
             if (w <= 0 || h <= 0) {
-                resolve({ file, origSize: file.size, finalSize: file.size });
+                resolve({ file, origSize: file.size, finalSize: file.size, previewUrl: '' });
                 return;
             }
             if (w > maxSide || h > maxSide) {
@@ -250,7 +250,7 @@ document.addEventListener('DOMContentLoaded', () => {
             canvas.height = h;
             const ctx = canvas.getContext('2d');
             if (!ctx) {
-                resolve({ file, origSize: file.size, finalSize: file.size });
+                resolve({ file, origSize: file.size, finalSize: file.size, previewUrl: '' });
                 return;
             }
             ctx.drawImage(img, 0, 0, w, h);
@@ -258,7 +258,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const outExt = outMime === 'image/webp' ? '.webp' : '.jpg';
             canvas.toBlob((blob) => {
                 if (!blob || blob.size >= file.size) {
-                    resolve({ file, origSize: file.size, finalSize: file.size });
+                    resolve({ file, origSize: file.size, finalSize: file.size, previewUrl: '' });
                     return;
                 }
                 const cleanBase = file.name.replace(/\.[^.]+$/, '') || 'photo';
@@ -266,83 +266,102 @@ document.addEventListener('DOMContentLoaded', () => {
                     type: outMime,
                     lastModified: Date.now(),
                 });
-                resolve({ file: compressedFile, origSize: file.size, finalSize: compressedFile.size });
-            }, outMime, 0.82);
+                resolve({ file: compressedFile, origSize: file.size, finalSize: compressedFile.size, previewUrl: '' });
+            }, outMime, 0.78);
         };
         img.onerror = () => {
             URL.revokeObjectURL(objUrl);
-            resolve({ file, origSize: file.size, finalSize: file.size });
+            resolve({ file, origSize: file.size, finalSize: file.size, previewUrl: '' });
         };
         img.src = objUrl;
     });
 
     if (imageInput && (previewGrid || previewImg)) {
-        imageInput.addEventListener('change', async (e) => {
-            const rawFiles = Array.from(e.target.files || []);
-            if (rawFiles.length > 4) {
-                alert('You can upload up to 4 photos per listing.');
-                imageInput.value = '';
-                if (previewGrid) previewGrid.innerHTML = '';
-                if (compressStatus) compressStatus.textContent = '';
-                return;
-            }
-            for (const file of rawFiles) {
-                if (file.size > 16 * 1024 * 1024) {
-                    alert('Please choose images smaller than 16 MB before compression.');
-                    imageInput.value = '';
-                    if (previewGrid) previewGrid.innerHTML = '';
-                    if (compressStatus) compressStatus.textContent = '';
-                    return;
-                }
-            }
-            if (compressStatus && rawFiles.length > 0) {
-                compressStatus.textContent = 'Compressing photos for fast campus upload...';
-            }
+        const maxPhotos = parseInt(imageInput.getAttribute('data-max-photos') || '4', 10);
+        const existingPhotoCount = parseInt(imageInput.getAttribute('data-existing-photos') || '0', 10);
+        let queuedUploads = [];
 
-            const processed = await Promise.all(rawFiles.map(compressImageFile));
-            if (typeof DataTransfer !== 'undefined' && processed.length > 0) {
+        const getAvailableSlots = () => {
+            const removedCount = document.querySelectorAll('input[name="remove_images[]"]:checked').length;
+            const keptExisting = Math.max(0, existingPhotoCount - removedCount);
+            return Math.max(0, maxPhotos - keptExisting);
+        };
+
+        const syncInputAndPreview = () => {
+            if (typeof DataTransfer !== 'undefined') {
                 const dt = new DataTransfer();
-                processed.forEach((p) => dt.items.add(p.file));
+                queuedUploads.forEach((p) => dt.items.add(p.file));
                 imageInput.files = dt.files;
             }
 
             let totalOrig = 0;
             let totalFinal = 0;
-            processed.forEach((p) => {
+            queuedUploads.forEach((p) => {
                 totalOrig += p.origSize;
                 totalFinal += p.finalSize;
             });
 
-            if (compressStatus && processed.length > 0) {
-                compressStatus.textContent = totalFinal < totalOrig
-                    ? `Compressed ${processed.length} photo(s): ${formatBytes(totalOrig)} → ${formatBytes(totalFinal)}`
-                    : `Ready: ${processed.length} photo(s) (${formatBytes(totalFinal)})`;
+            if (compressStatus) {
+                if (queuedUploads.length === 0) {
+                    compressStatus.textContent = '';
+                } else {
+                    const slots = getAvailableSlots();
+                    const note = queuedUploads.length < slots ? ` (you can still add ${slots - queuedUploads.length} more)` : '';
+                    compressStatus.textContent = totalFinal < totalOrig
+                        ? `Ready: ${queuedUploads.length} photo(s) compressed from ${formatBytes(totalOrig)} to ${formatBytes(totalFinal)}${note}`
+                        : `Ready: ${queuedUploads.length} photo(s) (${formatBytes(totalFinal)})${note}`;
+                }
             }
 
             if (previewGrid) {
                 previewGrid.innerHTML = '';
-                processed.forEach(({ file, origSize, finalSize }, idx) => {
-                    const reader = new FileReader();
-                    reader.onload = (ev) => {
-                        if (!ev.target?.result) return;
+                queuedUploads.forEach((entry, idx) => {
+                    const renderCard = (dataUrl) => {
                         const item = document.createElement('div');
                         item.className = 'edit-gallery-item';
                         const img = document.createElement('img');
-                        img.src = String(ev.target.result);
+                        img.src = dataUrl;
                         img.alt = `Selected photo ${idx + 1}`;
+                        const metaRow = document.createElement('div');
+                        metaRow.style.display = 'flex';
+                        metaRow.style.justifyContent = 'space-between';
+                        metaRow.style.alignItems = 'center';
+                        metaRow.style.gap = '4px';
                         const cap = document.createElement('span');
                         cap.className = 'text-muted';
-                        const label = idx === 0 ? 'Cover' : `Photo ${idx + 1}`;
-                        cap.textContent = finalSize < origSize
-                            ? `${label} (${formatBytes(finalSize)})`
-                            : label;
+                        const label = idx === 0 && existingPhotoCount === 0 ? 'Cover' : `Photo ${idx + 1}`;
+                        cap.textContent = `${label} (${formatBytes(entry.finalSize)})`;
+                        const rmBtn = document.createElement('button');
+                        rmBtn.type = 'button';
+                        rmBtn.className = 'btn btn-sm btn-outline';
+                        rmBtn.style.padding = '0.1rem 0.4rem';
+                        rmBtn.style.fontSize = '0.72rem';
+                        rmBtn.textContent = '×';
+                        rmBtn.title = 'Remove this photo';
+                        rmBtn.addEventListener('click', () => {
+                            queuedUploads.splice(idx, 1);
+                            syncInputAndPreview();
+                        });
+                        metaRow.appendChild(cap);
+                        metaRow.appendChild(rmBtn);
                         item.appendChild(img);
-                        item.appendChild(cap);
+                        item.appendChild(metaRow);
                         previewGrid.appendChild(item);
                     };
-                    reader.readAsDataURL(file);
+
+                    if (entry.previewUrl) {
+                        renderCard(entry.previewUrl);
+                    } else {
+                        const reader = new FileReader();
+                        reader.onload = (ev) => {
+                            if (!ev.target?.result) return;
+                            entry.previewUrl = String(ev.target.result);
+                            renderCard(entry.previewUrl);
+                        };
+                        reader.readAsDataURL(entry.file);
+                    }
                 });
-            } else if (previewImg && processed[0]) {
+            } else if (previewImg && queuedUploads[0]) {
                 const reader = new FileReader();
                 reader.onload = (ev) => {
                     if (ev.target?.result) {
@@ -350,8 +369,48 @@ document.addEventListener('DOMContentLoaded', () => {
                         previewImg.style.display = 'block';
                     }
                 };
-                reader.readAsDataURL(processed[0].file);
+                reader.readAsDataURL(queuedUploads[0].file);
             }
+        };
+
+        imageInput.addEventListener('change', async (e) => {
+            const rawFiles = Array.from(e.target.files || []);
+            if (rawFiles.length === 0) return;
+
+            const availableSlots = getAvailableSlots();
+            const remaining = Math.max(0, availableSlots - queuedUploads.length);
+            if (remaining === 0) {
+                alert(`Maximum of ${maxPhotos} photos reached. Remove one before adding another.`);
+                syncInputAndPreview();
+                return;
+            }
+
+            let chosen = rawFiles;
+            if (chosen.length > remaining) {
+                alert(`Only ${remaining} more photo slot(s) available (max ${maxPhotos}). The first ${remaining} photo(s) were added.`);
+                chosen = chosen.slice(0, remaining);
+            }
+
+            const validFiles = [];
+            for (const file of chosen) {
+                if (file.size > 20 * 1024 * 1024) {
+                    alert(`"${file.name}" exceeds 20 MB and was skipped.`);
+                    continue;
+                }
+                validFiles.push(file);
+            }
+            if (validFiles.length === 0) {
+                syncInputAndPreview();
+                return;
+            }
+
+            if (compressStatus) {
+                compressStatus.textContent = 'Compressing photos for fast campus upload...';
+            }
+
+            const processed = await Promise.all(validFiles.map(compressImageFile));
+            queuedUploads = queuedUploads.concat(processed).slice(0, availableSlots);
+            syncInputAndPreview();
         });
     }
 

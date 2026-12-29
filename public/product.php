@@ -229,7 +229,8 @@ $galleryImages = get_product_images($pdo, $productId, $product['image_path']);
 $trustBreakdown = seller_trust_breakdown($pdo, (int)$product['seller_id']);
 
 $scheme = is_https_request() ? 'https' : 'http';
-$host = $_SERVER['HTTP_HOST'] ?? '127.0.0.1:8080';
+$rawHost = (string)($_SERVER['HTTP_HOST'] ?? '127.0.0.1:8080');
+$host = preg_replace('/[^a-zA-Z0-9.\-:]/', '', $rawHost) ?: '127.0.0.1:8080';
 $shareUrl = $scheme . '://' . $host . '/product.php?id=' . $productId;
 $whatsappShareUrl = 'https://wa.me/?text=' . rawurlencode('Check out "' . $product['title'] . '" (' . format_kes($product['price']) . ') on MSU Plug: ' . $shareUrl);
 
@@ -280,7 +281,6 @@ require_once __DIR__ . '/../includes/header.php';
                     <button type="button" class="gallery-nav gallery-prev" data-gallery-step="-1" aria-label="Previous photo">&lsaquo;</button>
                     <button type="button" class="gallery-nav gallery-next" data-gallery-step="1" aria-label="Next photo">&rsaquo;</button>
                 <?php endif; ?>
-                <button type="button" class="gallery-zoom-btn" data-open-lightbox aria-label="Zoom photo">&#128269; Zoom</button>
                 <?php if (count($galleryImages) > 1): ?>
                     <span class="gallery-counter" id="galleryCounter">1 / <?= count($galleryImages) ?></span>
                 <?php endif; ?>

@@ -15,6 +15,9 @@ $pdo = get_db();
 $q = mb_substr(trim((string)($_GET['q'] ?? '')), 0, 100);
 $category = (int)($_GET['category'] ?? 0);
 $location = trim((string)($_GET['location'] ?? ''));
+if ($location !== '' && !in_array($location, CAMPUS_LOCATIONS, true)) {
+    $location = '';
+}
 
 $where = ["p.status IN ('available', 'reserved')", "u.status = 'active'"];
 $params = [];

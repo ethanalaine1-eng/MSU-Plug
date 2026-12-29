@@ -54,7 +54,7 @@ $form = [
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (empty($_POST) && empty($_FILES) && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
-        set_flash('error', 'The uploaded file exceeded the server upload size limit (8 MB max). Please choose a smaller image.');
+        set_flash('error', 'Selected photos exceeded the server upload size limit. Try smaller photos or add them fewer at a time.');
         redirect_to('listing_form.php' . ($editing ? '?id=' . $productId : ''));
     }
     verify_csrf();
@@ -108,12 +108,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $newlyUploaded = [];
     if (empty($errors)) {
         if (isset($_FILES['images']) && is_array($_FILES['images']['name'] ?? null)) {
+            $hasUploadedFiles = false;
+            foreach (($_FILES['images']['error'] ?? []) as $upErr) {
+                if ((int)$upErr !== UPLOAD_ERR_NO_FILE) {
+                    $hasUploadedFiles = true;
+                    break;
+                }
+            }
             $remainingSlots = max(0, UPLOAD_MAX_FILES - count($keptImages));
-            $multiRes = handle_product_images_upload($_FILES['images'], max(1, $remainingSlots));
-            if (!$multiRes['ok']) {
-                $errors[] = $multiRes['error'];
-            } else {
-                $newlyUploaded = $multiRes['paths'];
+            if ($hasUploadedFiles) {
+                if ($remainingSlots === 0) {
+                    $errors[] = 'You already have ' . UPLOAD_MAX_FILES . ' photos. Remove an existing photo before adding another.';
+                } else {
+                    $multiRes = handle_product_images_upload($_FILES['images'], $remainingSlots);
+                    if (!$multiRes['ok']) {
+                        $errors[] = $multiRes['error'];
+                    } else {
+                        $newlyUploaded = $multiRes['paths'];
+                    }
+                }
             }
         } elseif (isset($_FILES['image'])) {
             $uploadResult = handle_product_image_upload($_FILES['image']);
@@ -287,8 +300,8 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
 
             <div class="form-group">
-                <label for="productImageInput">Product Photos <small class="text-muted">(Up to <?= UPLOAD_MAX_FILES ?> photos &bull; front, back, label/defects &bull; auto-compressed to save campus data)</small></label>
-                <input type="file" id="productImageInput" name="images[]" class="form-control" accept="image/jpeg,image/png,image/webp,image/gif" multiple>
+                <label for="productImageInput">Product Photos <small class="text-muted">(Up to <?= UPLOAD_MAX_FILES ?> photos &bull; pick all at once or add one by one &bull; auto-compressed)</small></label>
+                <input type="file" id="productImageInput" name="images[]" class="form-control" accept="image/jpeg,image/png,image/webp,image/gif" multiple data-max-photos="<?= UPLOAD_MAX_FILES ?>" data-existing-photos="<?= count($existingImages) ?>">
                 <small id="uploadCompressionStatus" class="text-muted" style="display:block; margin-top:0.35rem;"></small>
                 <?php if (!empty($existingImages)): ?>
                     <div class="mt-1">
