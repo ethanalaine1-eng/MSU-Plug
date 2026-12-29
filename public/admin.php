@@ -107,6 +107,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
+    if ($action === 'admin_close_inquiry') {
+        $inqId = (int)($_POST['inquiry_id'] ?? 0);
+        $newInqStatus = (string)($_POST['inquiry_status'] ?? 'closed');
+        if ($inqId > 0 && in_array($newInqStatus, ['open', 'responded', 'closed'], true)) {
+            $pdo->prepare('UPDATE inquiries SET status = ? WHERE inquiry_id = ?')->execute([$newInqStatus, $inqId]);
+            set_flash('success', 'Conversation #' . $inqId . ' marked as ' . $newInqStatus . '.');
+        }
+        redirect_to('admin.php?tab=conversations&view=' . $inqId);
+    }
+
     if ($action === 'add_category') {
         $catName = trim((string)($_POST['category_name'] ?? ''));
         $catDesc = trim((string)($_POST['description'] ?? ''));
@@ -213,6 +223,29 @@ $allConversations = $pdo->query(
      JOIN users s ON p.seller_id = s.user_id
      ORDER BY i.inquiry_id DESC"
 )->fetchAll();
+
+$viewInquiryId = (int)($_GET['view'] ?? 0);
+$viewConversation = null;
+$viewMessages = [];
+if ($tab === 'conversations' && $viewInquiryId > 0) {
+    foreach ($allConversations as $c) {
+        if ((int)$c['inquiry_id'] === $viewInquiryId) {
+            $viewConversation = $c;
+            break;
+        }
+    }
+    if ($viewConversation) {
+        $vmStmt = $pdo->prepare(
+            'SELECT m.*, u.full_name AS sender_name
+             FROM messages m
+             JOIN users u ON m.sender_id = u.user_id
+             WHERE m.inquiry_id = ?
+             ORDER BY m.message_id ASC'
+        );
+        $vmStmt->execute([$viewInquiryId]);
+        $viewMessages = $vmStmt->fetchAll();
+    }
+}
 
 $allPayments = $pdo->query(
     "SELECT mt.*, p.title AS product_title, b.full_name AS buyer_name
@@ -630,6 +663,63 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
 
     <?php elseif ($tab === 'conversations'): ?>
+        <?php if ($viewConversation): ?>
+            <div class="card mb-2">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.65rem; padding-bottom:0.75rem; border-bottom:1px solid var(--border);">
+                    <div>
+                        <h2 style="margin:0; font-size:1.12rem;">
+                            Conversation #<?= (int)$viewConversation['inquiry_id'] ?> &mdash;
+                            <a href="product.php?id=<?= (int)$viewConversation['product_id'] ?>"><?= e($viewConversation['product_title']) ?></a>
+                        </h2>
+                        <div class="text-muted" style="font-size:0.84rem; margin-top:0.2rem;">
+                            Buyer: <strong><?= e_pii($viewConversation['buyer_name']) ?></strong> &bull;
+                            Seller: <strong><?= e_pii($viewConversation['seller_name']) ?></strong> &bull;
+                            Status: <span class="badge <?= status_badge_class($viewConversation['status']) ?>"><?= e($viewConversation['status']) ?></span>
+                        </div>
+                    </div>
+                    <div style="display:flex; gap:0.45rem; flex-wrap:wrap; align-items:center;">
+                        <?php if ($viewConversation['status'] !== 'closed'): ?>
+                            <form method="post" action="admin.php" style="margin:0;">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="tab" value="conversations">
+                                <input type="hidden" name="action" value="admin_close_inquiry">
+                                <input type="hidden" name="inquiry_id" value="<?= (int)$viewConversation['inquiry_id'] ?>">
+                                <input type="hidden" name="inquiry_status" value="closed">
+                                <button type="submit" class="btn btn-sm btn-outline">Close Thread</button>
+                            </form>
+                        <?php else: ?>
+                            <form method="post" action="admin.php" style="margin:0;">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="tab" value="conversations">
+                                <input type="hidden" name="action" value="admin_close_inquiry">
+                                <input type="hidden" name="inquiry_id" value="<?= (int)$viewConversation['inquiry_id'] ?>">
+                                <input type="hidden" name="inquiry_status" value="open">
+                                <button type="submit" class="btn btn-sm btn-outline">Reopen Thread</button>
+                            </form>
+                        <?php endif; ?>
+                        <a href="admin.php?tab=conversations" class="btn btn-sm btn-primary">&times; Close Viewer</a>
+                    </div>
+                </div>
+
+                <div class="chat-box" style="margin-top:0.85rem; max-height:340px;">
+                    <?php if (empty($viewMessages)): ?>
+                        <p class="text-muted" style="margin:0;">No messages recorded in this thread yet.</p>
+                    <?php else: ?>
+                        <?php foreach ($viewMessages as $vm): ?>
+                            <?php $fromBuyer = (int)$vm['sender_id'] === (int)$viewConversation['buyer_id']; ?>
+                            <div class="msg-bubble <?= $fromBuyer ? 'theirs' : 'mine' ?>">
+                                <div><?= nl2br(e($vm['message_text'])) ?></div>
+                                <span class="msg-time">
+                                    <?= e_pii($vm['sender_name']) ?> (<?= $fromBuyer ? 'Buyer' : 'Seller' ?>) &bull;
+                                    <?= e(time_ago($vm['sent_at'])) ?> (<?= e(format_local_time($vm['sent_at'])) ?>)
+                                </span>
+                            </div>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </div>
+            </div>
+        <?php endif; ?>
+
         <div class="card">
             <h2 style="margin-top:0; font-size:1.15rem;">All Marketplace Conversations</h2>
             <?php if (empty($allConversations)): ?>
@@ -645,6 +735,7 @@ require_once __DIR__ . '/../includes/header.php';
                                 <th>Initial Enquiry</th>
                                 <th>Messages</th>
                                 <th>Status</th>
+                                <th>Action</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -655,7 +746,16 @@ require_once __DIR__ . '/../includes/header.php';
                                     <td><?= e_pii($conv['seller_name']) ?></td>
                                     <td class="text-muted" style="max-width:300px;"><?= e($conv['message']) ?></td>
                                     <td><?= (int)$conv['msg_count'] ?></td>
-                                    <td><span class="badge <?= status_badge_class($conv['status']) ?>"><?= e($conv['status']) ?></span></td>
+                                    <td>
+                                        <a href="admin.php?tab=conversations&amp;view=<?= (int)$conv['inquiry_id'] ?>"
+                                           class="badge <?= status_badge_class($conv['status']) ?>"
+                                           title="Open conversation transcript"
+                                           style="text-decoration:none;"><?= e($conv['status']) ?></a>
+                                    </td>
+                                    <td>
+                                        <a href="admin.php?tab=conversations&amp;view=<?= (int)$conv['inquiry_id'] ?>"
+                                           class="btn btn-sm btn-outline">View Chat</a>
+                                    </td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>
