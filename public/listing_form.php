@@ -44,6 +44,9 @@ $form = [
     'title'             => $existing['title'] ?? '',
     'category_id'       => $editing ? (int)$existing['category_id'] : 0,
     'price'             => $existing['price'] ?? '',
+    'compare_price'     => $existing['compare_price'] ?? '',
+    'deal_label'        => $existing['deal_label'] ?? '',
+    'is_negotiable'     => isset($existing['is_negotiable']) ? (int)$existing['is_negotiable'] : 1,
     'product_condition' => $existing['product_condition'] ?? 'Used - Good',
     'location'          => $existing['location'] ?? ($user['campus_location'] ?: 'Siriba Campus'),
     'status'            => $existing['status'] ?? 'available',
@@ -62,6 +65,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $form['title']             = trim((string)($_POST['title'] ?? ''));
     $form['category_id']       = (int)($_POST['category_id'] ?? 0);
     $form['price']             = trim((string)($_POST['price'] ?? ''));
+    $form['compare_price']     = trim((string)($_POST['compare_price'] ?? ''));
+    $form['deal_label']        = trim((string)($_POST['deal_label'] ?? ''));
+    $form['is_negotiable']     = !empty($_POST['is_negotiable']) ? 1 : 0;
     $form['product_condition'] = trim((string)($_POST['product_condition'] ?? 'Used - Good'));
     $form['location']          = trim((string)($_POST['location'] ?? 'Siriba Campus'));
     $form['status']            = trim((string)($_POST['status'] ?? 'available'));
@@ -82,6 +88,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if (!is_numeric($form['price']) || (float)$form['price'] <= 0 || (float)$form['price'] > 10000000) {
         $errors[] = 'Price must be between 1 and 10,000,000 KES.';
+    }
+    $comparePriceVal = null;
+    if ($form['compare_price'] !== '') {
+        if (!is_numeric($form['compare_price']) || (float)$form['compare_price'] <= (float)$form['price'] || (float)$form['compare_price'] > 10000000) {
+            $errors[] = 'Original ("Was") price must be greater than your selling price so the discount % is valid.';
+        } else {
+            $comparePriceVal = (float)$form['compare_price'];
+        }
+    }
+    if ($form['deal_label'] !== '' && !in_array($form['deal_label'], DEAL_LABELS, true)) {
+        $form['deal_label'] = '';
     }
     if (mb_strlen($form['description']) < 15 || mb_strlen($form['description']) > 4000) {
         $errors[] = 'Description must be between 15 and 4,000 characters.';
@@ -145,7 +162,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($editing) {
             $upd = $pdo->prepare(
                 'UPDATE products
-                 SET category_id = ?, title = ?, description = ?, price = ?, product_condition = ?, location = ?, image_path = ?, status = ?, stock_qty = ?
+                 SET category_id = ?, title = ?, description = ?, price = ?, compare_price = ?, deal_label = ?, is_negotiable = ?, product_condition = ?, location = ?, image_path = ?, status = ?, stock_qty = ?
                  WHERE product_id = ?'
             );
             $upd->execute([
@@ -153,6 +170,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $form['title'],
                 $form['description'],
                 (float)$form['price'],
+                $comparePriceVal,
+                $form['deal_label'] !== '' ? $form['deal_label'] : null,
+                $form['is_negotiable'],
                 $form['product_condition'],
                 $form['location'],
                 $uploadedPath ?: null,
@@ -171,8 +191,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect_to('product.php?id=' . $productId);
         } else {
             $ins = $pdo->prepare(
-                'INSERT INTO products (seller_id, category_id, title, description, price, product_condition, location, image_path, status, stock_qty)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                'INSERT INTO products (seller_id, category_id, title, description, price, compare_price, deal_label, is_negotiable, product_condition, location, image_path, status, stock_qty)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
             $ins->execute([
                 $userId,
@@ -180,6 +200,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $form['title'],
                 $form['description'],
                 (float)$form['price'],
+                $comparePriceVal,
+                $form['deal_label'] !== '' ? $form['deal_label'] : null,
+                $form['is_negotiable'],
                 $form['product_condition'],
                 $form['location'],
                 $uploadedPath ?: null,
@@ -249,9 +272,32 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
 
                 <div class="form-group">
-                    <label for="price">Price (KES)</label>
+                    <label for="price">Selling Price (KES)</label>
                     <input type="number" id="price" name="price" class="form-control" min="1" step="1" value="<?= e((string)$form['price']) ?>" required placeholder="e.g. 1500">
                 </div>
+            </div>
+
+            <div class="price-row">
+                <div class="form-group">
+                    <label for="compare_price">Original &ldquo;Was&rdquo; Price <small class="text-muted">(optional, shows % OFF badge)</small></label>
+                    <input type="number" id="compare_price" name="compare_price" class="form-control" min="1" step="1" value="<?= e((string)$form['compare_price']) ?>" placeholder="e.g. 2200">
+                    <small id="discountPreviewHint" class="text-muted"></small>
+                </div>
+
+                <div class="form-group">
+                    <label for="deal_label">Deal / Offer Badge <small class="text-muted">(optional)</small></label>
+                    <select id="deal_label" name="deal_label" class="form-control">
+                        <option value="">Regular Listing (No promo badge)</option>
+                        <?php foreach (DEAL_LABELS as $dl): ?>
+                            <option value="<?= e($dl) ?>" <?= $form['deal_label'] === $dl ? 'selected' : '' ?>><?= e($dl) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-group" style="display:flex; align-items:center; gap:0.5rem;">
+                <input type="checkbox" id="is_negotiable" name="is_negotiable" value="1" <?= !empty($form['is_negotiable']) ? 'checked' : '' ?> style="width:16px; height:16px; accent-color:var(--primary);">
+                <label for="is_negotiable" style="margin:0; font-weight:500; cursor:pointer;">Allow buyers to send price offers (&ldquo;Make an Offer&rdquo; / counter-offer)</label>
             </div>
 
             <div class="price-row">

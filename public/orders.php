@@ -19,6 +19,105 @@ $userId = (int)$user['user_id'];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
     $action = (string)($_POST['action'] ?? 'update_status');
+
+    if ($action === 'offer_respond') {
+        $offerId = (int)($_POST['offer_id'] ?? 0);
+        $decision = (string)($_POST['decision'] ?? '');
+
+        $offStmt = $pdo->prepare('SELECT * FROM offers WHERE offer_id = ? LIMIT 1');
+        $offStmt->execute([$offerId]);
+        $offer = $offStmt->fetch();
+
+        if (!$offer) {
+            set_flash('error', 'Offer not found.');
+            redirect_to('orders.php#offersSection');
+        }
+
+        $offIsSeller = (int)$offer['seller_id'] === $userId;
+        $offIsBuyer = (int)$offer['buyer_id'] === $userId;
+        $nowUtc = gmdate('Y-m-d H:i:s');
+
+        if ($offIsSeller && $offer['status'] === 'pending') {
+            if ($decision === 'accept') {
+                $agreed = (float)$offer['offered_price'];
+                $pdo->beginTransaction();
+                try {
+                    $ordIns = $pdo->prepare(
+                        'INSERT INTO orders (buyer_id, seller_id, product_id, agreed_price, meetup_location, notes, status, payment_status)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+                    );
+                    $ordIns->execute([
+                        (int)$offer['buyer_id'],
+                        (int)$offer['seller_id'],
+                        (int)$offer['product_id'],
+                        $agreed,
+                        (string)$offer['meetup_location'],
+                        'Accepted offer' . (!empty($offer['note']) ? ': ' . $offer['note'] : ''),
+                        'confirmed',
+                        'unpaid',
+                    ]);
+                    $newOrdId = (int)$pdo->lastInsertId();
+                    $pdo->prepare("UPDATE offers SET status = 'accepted', order_id = ?, updated_at = ? WHERE offer_id = ?")
+                        ->execute([$newOrdId, $nowUtc, $offerId]);
+                    $pdo->commit();
+                    set_flash('success', 'Offer accepted at ' . format_kes($agreed) . '! Order #' . $newOrdId . ' created.');
+                } catch (Throwable $e) {
+                    $pdo->rollBack();
+                    set_flash('error', 'Could not accept offer.');
+                }
+            } elseif ($decision === 'counter') {
+                $counterPrice = (float)($_POST['counter_price'] ?? 0);
+                if ($counterPrice <= 0 || $counterPrice > 10000000) {
+                    set_flash('error', 'Enter a valid counter-offer price in KES.');
+                } else {
+                    $pdo->prepare("UPDATE offers SET status = 'countered', counter_price = ?, updated_at = ? WHERE offer_id = ?")
+                        ->execute([$counterPrice, $nowUtc, $offerId]);
+                    set_flash('success', 'Counter-offer of ' . format_kes($counterPrice) . ' sent to the buyer.');
+                }
+            } elseif ($decision === 'decline') {
+                $pdo->prepare("UPDATE offers SET status = 'declined', updated_at = ? WHERE offer_id = ?")
+                    ->execute([$nowUtc, $offerId]);
+                set_flash('info', 'Offer declined.');
+            }
+        } elseif ($offIsBuyer) {
+            if ($decision === 'buyer_accept_counter' && $offer['status'] === 'countered' && (float)($offer['counter_price'] ?? 0) > 0) {
+                $agreed = (float)$offer['counter_price'];
+                $pdo->beginTransaction();
+                try {
+                    $ordIns = $pdo->prepare(
+                        'INSERT INTO orders (buyer_id, seller_id, product_id, agreed_price, meetup_location, notes, status, payment_status)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+                    );
+                    $ordIns->execute([
+                        (int)$offer['buyer_id'],
+                        (int)$offer['seller_id'],
+                        (int)$offer['product_id'],
+                        $agreed,
+                        (string)$offer['meetup_location'],
+                        'Agreed via counter-offer' . (!empty($offer['note']) ? ': ' . $offer['note'] : ''),
+                        'confirmed',
+                        'unpaid',
+                    ]);
+                    $newOrdId = (int)$pdo->lastInsertId();
+                    $pdo->prepare("UPDATE offers SET status = 'accepted', order_id = ?, updated_at = ? WHERE offer_id = ?")
+                        ->execute([$newOrdId, $nowUtc, $offerId]);
+                    $pdo->commit();
+                    set_flash('success', 'Counter-offer accepted at ' . format_kes($agreed) . '! Proceed with M-Pesa payment.');
+                    redirect_to('mpesa_pay.php?order_id=' . $newOrdId);
+                } catch (Throwable $e) {
+                    $pdo->rollBack();
+                    set_flash('error', 'Could not accept counter-offer.');
+                }
+            } elseif ($decision === 'cancel' && in_array($offer['status'], ['pending', 'countered'], true)) {
+                $pdo->prepare("UPDATE offers SET status = 'cancelled', updated_at = ? WHERE offer_id = ?")
+                    ->execute([$nowUtc, $offerId]);
+                set_flash('info', 'Offer cancelled.');
+            }
+        }
+
+        redirect_to('orders.php#offersSection');
+    }
+
     $orderId = (int)($_POST['order_id'] ?? 0);
 
     $stmt = $pdo->prepare('SELECT * FROM orders WHERE order_id = ? LIMIT 1');
@@ -216,6 +315,19 @@ $ordersStmt = $pdo->prepare(
 $ordersStmt->execute([$userId, $userId]);
 $allOrders = $ordersStmt->fetchAll();
 
+$offersStmt = $pdo->prepare(
+    "SELECT f.*, p.title AS product_title, p.price AS listed_price, p.image_path,
+            b.full_name AS buyer_name, s.full_name AS seller_name
+     FROM offers f
+     JOIN products p ON f.product_id = p.product_id
+     JOIN users b ON f.buyer_id = b.user_id
+     JOIN users s ON f.seller_id = s.user_id
+     WHERE f.buyer_id = ? OR f.seller_id = ?
+     ORDER BY CASE WHEN f.status IN ('pending', 'countered') THEN 0 ELSE 1 END, f.updated_at DESC, f.offer_id DESC"
+);
+$offersStmt->execute([$userId, $userId]);
+$myOffers = $offersStmt->fetchAll();
+
 $viewFilter = (string)($_GET['view'] ?? 'all');
 if (!in_array($viewFilter, ['all', 'buying', 'selling', 'active'], true)) {
     $viewFilter = 'all';
@@ -249,6 +361,122 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
         <a href="index.php#catalog" class="btn btn-outline">Browse Listings</a>
     </div>
+
+    <?php if (!empty($myOffers)): ?>
+        <section class="card mb-2" id="offersSection">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.75rem;">
+                <div>
+                    <h2 style="margin:0; font-size:1.15rem;">Price Offers &amp; Negotiations (<?= count($myOffers) ?>)</h2>
+                    <small class="text-muted">Accepting an offer creates a confirmed order at the negotiated price.</small>
+                </div>
+            </div>
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Item &amp; Party</th>
+                            <th>Listed Price</th>
+                            <th>Offer</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($myOffers as $off): ?>
+                            <?php
+                            $offIsSeller = (int)$off['seller_id'] === $userId;
+                            $offIsBuyer = (int)$off['buyer_id'] === $userId;
+                            ?>
+                            <tr>
+                                <td>
+                                    <div class="table-item">
+                                        <img src="<?= e(product_image_url($off['image_path'])) ?>" alt="">
+                                        <div>
+                                            <a href="product.php?id=<?= (int)$off['product_id'] ?>" style="font-weight:600; color:var(--text);">
+                                                <?= e($off['product_title']) ?>
+                                            </a>
+                                            <div class="text-muted" style="font-size:0.78rem;">
+                                                <?= $offIsSeller ? 'From Buyer: ' . e_pii($off['buyer_name']) : 'To Seller: ' . e_pii($off['seller_name']) ?> &bull;
+                                                <?= e(time_ago($off['updated_at'])) ?>
+                                            </div>
+                                            <?php if (!empty($off['note'])): ?>
+                                                <div class="text-muted" style="font-size:0.78rem;">Note: <?= e($off['note']) ?></div>
+                                            <?php endif; ?>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="text-muted"><?= format_kes($off['listed_price']) ?></td>
+                                <td>
+                                    <strong><?= format_kes($off['offered_price']) ?></strong>
+                                    <?php if (!empty($off['counter_price'])): ?>
+                                        <div style="font-size:0.78rem; color:#9a3412;">Counter: <strong><?= format_kes($off['counter_price']) ?></strong></div>
+                                    <?php endif; ?>
+                                </td>
+                                <td><span class="badge <?= status_badge_class($off['status']) ?>"><?= e($off['status']) ?></span></td>
+                                <td>
+                                    <?php if ($offIsSeller && $off['status'] === 'pending'): ?>
+                                        <div style="display:flex; gap:0.35rem; flex-wrap:wrap; align-items:center;">
+                                            <form method="post" action="orders.php" style="margin:0;">
+                                                <?= csrf_field() ?>
+                                                <input type="hidden" name="action" value="offer_respond">
+                                                <input type="hidden" name="offer_id" value="<?= (int)$off['offer_id'] ?>">
+                                                <input type="hidden" name="decision" value="accept">
+                                                <button type="submit" class="btn btn-sm btn-primary">Accept</button>
+                                            </form>
+                                            <form method="post" action="orders.php" style="display:flex; gap:0.25rem; align-items:center; margin:0;">
+                                                <?= csrf_field() ?>
+                                                <input type="hidden" name="action" value="offer_respond">
+                                                <input type="hidden" name="offer_id" value="<?= (int)$off['offer_id'] ?>">
+                                                <input type="hidden" name="decision" value="counter">
+                                                <input type="number" name="counter_price" min="1" step="1" class="form-control" style="width:92px; padding:0.24rem 0.45rem; font-size:0.8rem;" placeholder="Counter" required>
+                                                <button type="submit" class="btn btn-sm btn-outline">Counter</button>
+                                            </form>
+                                            <form method="post" action="orders.php" style="margin:0;">
+                                                <?= csrf_field() ?>
+                                                <input type="hidden" name="action" value="offer_respond">
+                                                <input type="hidden" name="offer_id" value="<?= (int)$off['offer_id'] ?>">
+                                                <input type="hidden" name="decision" value="decline">
+                                                <button type="submit" class="btn btn-sm btn-outline">Decline</button>
+                                            </form>
+                                        </div>
+                                    <?php elseif ($offIsBuyer && $off['status'] === 'countered'): ?>
+                                        <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
+                                            <form method="post" action="orders.php" style="margin:0;">
+                                                <?= csrf_field() ?>
+                                                <input type="hidden" name="action" value="offer_respond">
+                                                <input type="hidden" name="offer_id" value="<?= (int)$off['offer_id'] ?>">
+                                                <input type="hidden" name="decision" value="buyer_accept_counter">
+                                                <button type="submit" class="btn btn-sm btn-primary">Accept <?= format_kes($off['counter_price']) ?></button>
+                                            </form>
+                                            <form method="post" action="orders.php" style="margin:0;">
+                                                <?= csrf_field() ?>
+                                                <input type="hidden" name="action" value="offer_respond">
+                                                <input type="hidden" name="offer_id" value="<?= (int)$off['offer_id'] ?>">
+                                                <input type="hidden" name="decision" value="cancel">
+                                                <button type="submit" class="btn btn-sm btn-outline">Decline</button>
+                                            </form>
+                                        </div>
+                                    <?php elseif ($offIsBuyer && $off['status'] === 'pending'): ?>
+                                        <form method="post" action="orders.php" style="margin:0;">
+                                            <?= csrf_field() ?>
+                                            <input type="hidden" name="action" value="offer_respond">
+                                            <input type="hidden" name="offer_id" value="<?= (int)$off['offer_id'] ?>">
+                                            <input type="hidden" name="decision" value="cancel">
+                                            <button type="submit" class="btn btn-sm btn-outline">Withdraw</button>
+                                        </form>
+                                    <?php elseif ($off['status'] === 'accepted' && !empty($off['order_id'])): ?>
+                                        <span class="badge badge-success">Order #ORD-<?= str_pad((string)$off['order_id'], 4, '0', STR_PAD_LEFT) ?></span>
+                                    <?php else: ?>
+                                        <span class="text-muted" style="font-size:0.8rem;">&mdash;</span>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    <?php endif; ?>
 
     <?php if ($counts['all'] > 0): ?>
         <div class="order-tabs" role="tablist" aria-label="Filter orders">

@@ -476,5 +476,22 @@ assert_true(
     'Security: Internal config, database, includes, and tests directories are protected by .htaccess'
 );
 
+// Campus Deals, Discounts & Offers Negotiation Tests
+assert_true(discount_percent(1500, 2000) === 25 && discount_percent(2000, 1500) === 0, 'Deals: discount_percent calculates % OFF accurately');
+
+$pdo->prepare("UPDATE products SET compare_price = 2500, deal_label = 'Flash Deal', is_negotiable = 1 WHERE product_id = ?")
+    ->execute([$mpProdId]);
+$pdo->prepare(
+    'INSERT INTO offers (product_id, buyer_id, seller_id, offered_price, meetup_location, note, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?)'
+)->execute([$mpProdId, $mpBuyerId, $mpAdminId, 1300, 'Siriba Campus', 'Can pick up today', 'pending']);
+$testOfferId = (int)$pdo->lastInsertId();
+$pdo->prepare("UPDATE offers SET status = 'countered', counter_price = 1400 WHERE offer_id = ?")->execute([$testOfferId]);
+$offerCheck = $pdo->query("SELECT status, counter_price FROM offers WHERE offer_id = {$testOfferId}")->fetch();
+assert_true(
+    $testOfferId > 0 && $offerCheck['status'] === 'countered' && (float)$offerCheck['counter_price'] === 1400.0,
+    'Offers: Supports buyer price offers and seller counter-offers'
+);
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed > 0 ? 1 : 0);

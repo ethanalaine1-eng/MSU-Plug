@@ -3022,3 +3022,245 @@ img {
 .category-hint.warn {
     color: #92400e;
 }
+
+/* ==========================================================================
+   Jumia-Style Campus Deals Carousel, Horizontal Offers Strip & Discount Pills
+   ========================================================================== */
+.promo-carousel {
+    position: relative;
+    border-radius: var(--radius);
+    overflow: hidden;
+    box-shadow: var(--shadow-md);
+    min-height: 205px;
+    background: #164433;
+}
+
+.promo-slide {
+    display: none;
+    padding: 2.1rem 3.4rem;
+    color: #ffffff;
+    min-height: 205px;
+    align-items: center;
+}
+
+.promo-slide.active {
+    display: flex;
+}
+
+.promo-slide-inner {
+    max-width: 720px;
+}
+
+.promo-kicker {
+    display: inline-block;
+    background: rgba(255, 255, 255, 0.18);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    padding: 0.2rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.promo-headline {
+    margin: 0.45rem 0 0.2rem;
+    font-size: clamp(1.75rem, 4.2vw, 2.75rem);
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    line-height: 1.05;
+    color: #ffffff;
+}
+
+.promo-sub {
+    margin: 0 0 1rem;
+    font-size: 0.96rem;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.9);
+}
+
+.promo-cta {
+    background: #ffffff;
+    color: #164433;
+    border: none;
+    border-radius: 999px;
+    padding: 0.55rem 1.25rem;
+    font-weight: 700;
+    font-size: 0.88rem;
+}
+
+.promo-cta:hover {
+    background: #f3f7f4;
+}
+
+.promo-nav {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 36px;
+    height: 36px;
+    border-radius: 999px;
+    border: none;
+    background: rgba(0, 0, 0, 0.42);
+    color: #ffffff;
+    font-size: 1.45rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.promo-prev { left: 10px; }
+.promo-next { right: 10px; }
+
+.promo-dots {
+    position: absolute;
+    left: 50%;
+    bottom: 12px;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 0.4rem;
+}
+
+.promo-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 999px;
+    border: none;
+    padding: 0;
+    background: rgba(255, 255, 255, 0.45);
+    cursor: pointer;
+}
+
+.promo-dot.active {
+    width: 22px;
+    background: #ffffff;
+}
+
+.deals-shelf {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1rem 1.1rem;
+    box-shadow: var(--shadow-sm);
+}
+
+.deals-shelf-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.85rem;
+}
+
+.deals-shelf-head h2 {
+    margin: 0;
+    font-size: 1.15rem;
+}
+
+.deals-strip {
+    display: flex;
+    gap: 0.8rem;
+    overflow-x: auto;
+    padding-bottom: 0.35rem;
+    scroll-snap-type: x proximity;
+}
+
+.deal-mini-card {
+    flex: 0 0 170px;
+    scroll-snap-align: start;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    overflow: hidden;
+    color: var(--text);
+    text-decoration: none;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.deal-mini-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+}
+
+.deal-mini-thumb {
+    position: relative;
+    height: 130px;
+    background: var(--surface-soft);
+}
+
+.deal-mini-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.deal-mini-body {
+    padding: 0.55rem 0.65rem;
+}
+
+.deal-mini-title {
+    font-size: 0.84rem;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.deal-mini-price {
+    font-weight: 800;
+    color: var(--primary);
+    font-size: 0.92rem;
+    margin-top: 0.18rem;
+}
+
+.deal-was-price {
+    font-size: 0.76rem;
+    color: var(--text-muted);
+    font-weight: 500;
+}
+
+.discount-pill {
+    position: absolute;
+    left: 8px;
+    top: 8px;
+    background: #dc2626;
+    color: #ffffff;
+    font-size: 0.72rem;
+    font-weight: 800;
+    padding: 0.16rem 0.45rem;
+    border-radius: 6px;
+}
+
+.discount-pill.promo {
+    background: #c2410c;
+}
+
+.discount-pill.offer {
+    background: #164433;
+}
+
+.discount-pill.inline {
+    position: static;
+    display: inline-block;
+}
+
+.offer-presets {
+    display: flex;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+@media (max-width: 640px) {
+    .promo-slide {
+        padding: 1.4rem 2.6rem;
+        min-height: 170px;
+    }
+    .promo-carousel {
+        min-height: 170px;
+    }
+    .deal-mini-card {
+        flex: 0 0 148px;
+    }
+}

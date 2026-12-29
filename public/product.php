@@ -223,6 +223,111 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         redirect_to('product.php?id=' . $productId);
     }
+
+    if ($action === 'submit_offer') {
+        $buyer = require_login();
+        if ((int)$buyer['user_id'] === (int)$product['seller_id']) {
+            set_flash('warning', 'You cannot send an offer on your own listing.');
+            redirect_to('product.php?id=' . $productId);
+        }
+        if ($product['status'] !== 'available') {
+            set_flash('warning', 'Offers can only be made on available items.');
+            redirect_to('product.php?id=' . $productId);
+        }
+        if (isset($product['is_negotiable']) && (int)$product['is_negotiable'] === 0) {
+            set_flash('warning', 'The seller marked this item as Fixed Price.');
+            redirect_to('product.php?id=' . $productId);
+        }
+        $blockCheck = is_chat_blocked($pdo, (int)$buyer['user_id'], (int)$product['seller_id']);
+        if ($blockCheck['blocked']) {
+            set_flash('error', 'Messaging and offers are blocked between you and this seller.');
+            redirect_to('product.php?id=' . $productId);
+        }
+
+        $offeredPrice = (float)($_POST['offered_price'] ?? 0);
+        if ($offeredPrice <= 0 || $offeredPrice > 10000000) {
+            set_flash('error', 'Please enter a valid offer price in KES.');
+            redirect_to('product.php?id=' . $productId);
+        }
+        $meetup = trim((string)($_POST['meetup_location'] ?? $product['location']));
+        if (!in_array($meetup, CAMPUS_LOCATIONS, true)) {
+            $meetup = $product['location'];
+        }
+        $note = sanitize_offplatform_contact(
+            mb_substr(trim((string)($_POST['offer_note'] ?? '')), 0, 300),
+            false
+        )['text'];
+
+        // Cancel any earlier open offer by this buyer on the same listing before creating the fresh one
+        $pdo->prepare("UPDATE offers SET status = 'cancelled', updated_at = ? WHERE product_id = ? AND buyer_id = ? AND status IN ('pending', 'countered')")
+            ->execute([gmdate('Y-m-d H:i:s'), $productId, (int)$buyer['user_id']]);
+
+        $nowUtc = gmdate('Y-m-d H:i:s');
+        $pdo->prepare(
+            'INSERT INTO offers (product_id, buyer_id, seller_id, offered_price, meetup_location, note, status, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        )->execute([
+            $productId,
+            (int)$buyer['user_id'],
+            (int)$product['seller_id'],
+            $offeredPrice,
+            $meetup,
+            $note !== '' ? $note : null,
+            'pending',
+            $nowUtc,
+            $nowUtc,
+        ]);
+
+        set_flash('success', 'Your offer of ' . format_kes($offeredPrice) . ' has been sent to the seller!');
+        redirect_to('product.php?id=' . $productId);
+    }
+
+    if ($action === 'accept_counter_offer') {
+        $buyer = require_login();
+        $offerId = (int)($_POST['offer_id'] ?? 0);
+        $offStmt = $pdo->prepare("SELECT * FROM offers WHERE offer_id = ? AND buyer_id = ? AND product_id = ? AND status = 'countered' LIMIT 1");
+        $offStmt->execute([$offerId, (int)$buyer['user_id'], $productId]);
+        $offRow = $offStmt->fetch();
+        if ($offRow && (float)($offRow['counter_price'] ?? 0) > 0) {
+            $agreedPrice = (float)$offRow['counter_price'];
+            $pdo->beginTransaction();
+            try {
+                $ordIns = $pdo->prepare(
+                    'INSERT INTO orders (buyer_id, seller_id, product_id, agreed_price, meetup_location, notes, status, payment_status)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+                );
+                $ordIns->execute([
+                    (int)$buyer['user_id'],
+                    (int)$offRow['seller_id'],
+                    $productId,
+                    $agreedPrice,
+                    (string)$offRow['meetup_location'],
+                    'Agreed via counter-offer' . (!empty($offRow['note']) ? ': ' . $offRow['note'] : ''),
+                    'confirmed',
+                    'unpaid',
+                ]);
+                $newOrderId = (int)$pdo->lastInsertId();
+                $pdo->prepare("UPDATE offers SET status = 'accepted', order_id = ?, updated_at = ? WHERE offer_id = ?")
+                    ->execute([$newOrderId, gmdate('Y-m-d H:i:s'), $offerId]);
+                $pdo->commit();
+                set_flash('success', 'Counter-offer accepted at ' . format_kes($agreedPrice) . '! Complete M-Pesa payment or manage your order.');
+                redirect_to('mpesa_pay.php?order_id=' . $newOrderId);
+            } catch (Throwable $e) {
+                $pdo->rollBack();
+                set_flash('error', 'Could not accept counter-offer. Please try again.');
+            }
+        }
+        redirect_to('product.php?id=' . $productId);
+    }
+
+    if ($action === 'cancel_offer') {
+        $buyer = require_login();
+        $offerId = (int)($_POST['offer_id'] ?? 0);
+        $pdo->prepare("UPDATE offers SET status = 'cancelled', updated_at = ? WHERE offer_id = ? AND buyer_id = ? AND product_id = ? AND status IN ('pending', 'countered')")
+            ->execute([gmdate('Y-m-d H:i:s'), $offerId, (int)$buyer['user_id'], $productId]);
+        set_flash('info', 'Your offer was cancelled.');
+        redirect_to('product.php?id=' . $productId);
+    }
 }
 
 $galleryImages = get_product_images($pdo, $productId, $product['image_path']);
@@ -235,10 +340,22 @@ $shareUrl = $scheme . '://' . $host . '/product.php?id=' . $productId;
 $whatsappShareUrl = 'https://wa.me/?text=' . rawurlencode('Check out "' . $product['title'] . '" (' . format_kes($product['price']) . ') on MSU Plug: ' . $shareUrl);
 
 $buyerActiveOrder = null;
+$buyerActiveOffer = null;
 if ($user) {
     $aoStmt = $pdo->prepare("SELECT * FROM orders WHERE buyer_id = ? AND product_id = ? AND status IN ('pending', 'confirmed') ORDER BY order_id DESC LIMIT 1");
     $aoStmt->execute([(int)$user['user_id'], $productId]);
     $buyerActiveOrder = $aoStmt->fetch() ?: null;
+
+    $ofStmt = $pdo->prepare("SELECT * FROM offers WHERE buyer_id = ? AND product_id = ? AND status IN ('pending', 'countered') ORDER BY offer_id DESC LIMIT 1");
+    $ofStmt->execute([(int)$user['user_id'], $productId]);
+    $buyerActiveOffer = $ofStmt->fetch() ?: null;
+}
+
+$sellerPendingOffersCount = 0;
+if ($user && (int)$user['user_id'] === (int)$product['seller_id']) {
+    $spStmt = $pdo->prepare("SELECT COUNT(*) FROM offers WHERE product_id = ? AND seller_id = ? AND status = 'pending'");
+    $spStmt->execute([$productId, (int)$user['user_id']]);
+    $sellerPendingOffersCount = (int)$spStmt->fetchColumn();
 }
 
 $isSaved = false;
@@ -325,7 +442,20 @@ require_once __DIR__ . '/../includes/header.php';
                     </div>
                 </div>
                 <h1 style="margin:0.55rem 0 0; font-size:1.45rem;"><?= e($product['title']) ?></h1>
-                <div class="detail-price"><?= format_kes($product['price']) ?></div>
+                <?php $detailDiscountPct = discount_percent($product['price'], $product['compare_price'] ?? null); ?>
+                <div style="display:flex; align-items:center; gap:0.55rem; flex-wrap:wrap; margin-top:0.45rem;">
+                    <div class="detail-price" style="margin:0;"><?= format_kes($product['price']) ?></div>
+                    <?php if ($detailDiscountPct > 0): ?>
+                        <del class="deal-was-price" style="font-size:1rem;"><?= format_kes($product['compare_price']) ?></del>
+                        <span class="discount-pill inline">-<?= $detailDiscountPct ?>% OFF</span>
+                    <?php endif; ?>
+                    <?php if (!empty($product['deal_label'])): ?>
+                        <span class="discount-pill promo inline"><?= e($product['deal_label']) ?></span>
+                    <?php endif; ?>
+                    <?php if (!empty($product['is_negotiable']) && $product['status'] === 'available'): ?>
+                        <span class="badge badge-neutral">Negotiable / Offers Open</span>
+                    <?php endif; ?>
+                </div>
 
                 <div class="share-row">
                     <a href="<?= e($whatsappShareUrl) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline btn-pill">
@@ -385,6 +515,12 @@ require_once __DIR__ . '/../includes/header.php';
                         </form>
                         <a href="dashboard.php" class="btn btn-outline">My Listings</a>
                     </div>
+                    <?php if ($sellerPendingOffersCount > 0): ?>
+                        <div class="safety-box mt-1" style="background:#fff7ed; border-color:#fed7aa; color:#9a3412;">
+                            You have <strong><?= $sellerPendingOffersCount ?></strong> pending price offer<?= $sellerPendingOffersCount === 1 ? '' : 's' ?> on this item.
+                            <a href="orders.php#offersSection" style="font-weight:700; margin-left:4px;">Review Offer &rarr;</a>
+                        </div>
+                    <?php endif; ?>
                 <?php elseif ($product['status'] === 'sold'): ?>
                     <div class="alert alert-info">This item has already been marked as <strong>Sold</strong>.</div>
                 <?php elseif ($user): ?>
@@ -414,6 +550,44 @@ require_once __DIR__ . '/../includes/header.php';
                             </div>
                         </div>
                     <?php endif; ?>
+                    <?php if ($buyerActiveOffer): ?>
+                        <div class="safety-box mb-2" style="background:#fff7ed; border-color:#fed7aa; color:#7c2d12;">
+                            <?php if ($buyerActiveOffer['status'] === 'countered'): ?>
+                                <strong>Seller Counter-Offer: <?= format_kes($buyerActiveOffer['counter_price']) ?></strong>
+                                <div class="text-muted" style="font-size:0.82rem; margin:0.2rem 0 0.55rem;">
+                                    Your original offer was <?= format_kes($buyerActiveOffer['offered_price']) ?>. Accept to lock in this deal and pay via M-Pesa.
+                                </div>
+                                <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                                    <form method="post" action="product.php?id=<?= (int)$product['product_id'] ?>" style="margin:0;">
+                                        <?= csrf_field() ?>
+                                        <input type="hidden" name="action" value="accept_counter_offer">
+                                        <input type="hidden" name="product_id" value="<?= (int)$product['product_id'] ?>">
+                                        <input type="hidden" name="offer_id" value="<?= (int)$buyerActiveOffer['offer_id'] ?>">
+                                        <button type="submit" class="btn btn-sm btn-primary">Accept <?= format_kes($buyerActiveOffer['counter_price']) ?> &amp; Pay</button>
+                                    </form>
+                                    <form method="post" action="product.php?id=<?= (int)$product['product_id'] ?>" style="margin:0;">
+                                        <?= csrf_field() ?>
+                                        <input type="hidden" name="action" value="cancel_offer">
+                                        <input type="hidden" name="product_id" value="<?= (int)$product['product_id'] ?>">
+                                        <input type="hidden" name="offer_id" value="<?= (int)$buyerActiveOffer['offer_id'] ?>">
+                                        <button type="submit" class="btn btn-sm btn-outline">Decline</button>
+                                    </form>
+                                </div>
+                            <?php else: ?>
+                                <strong>Your Offer Pending: <?= format_kes($buyerActiveOffer['offered_price']) ?></strong>
+                                <div class="text-muted" style="font-size:0.82rem; margin:0.2rem 0 0.55rem;">
+                                    Waiting for the seller to accept or send a counter-offer.
+                                </div>
+                                <form method="post" action="product.php?id=<?= (int)$product['product_id'] ?>" style="margin:0;">
+                                    <?= csrf_field() ?>
+                                    <input type="hidden" name="action" value="cancel_offer">
+                                    <input type="hidden" name="product_id" value="<?= (int)$product['product_id'] ?>">
+                                    <input type="hidden" name="offer_id" value="<?= (int)$buyerActiveOffer['offer_id'] ?>">
+                                    <button type="submit" class="btn btn-sm btn-outline">Withdraw Offer</button>
+                                </form>
+                            <?php endif; ?>
+                        </div>
+                    <?php endif; ?>
                     <form method="post" action="product.php?id=<?= (int)$product['product_id'] ?>">
                         <?= csrf_field() ?>
                         <input type="hidden" name="action" value="send_inquiry">
@@ -426,6 +600,9 @@ require_once __DIR__ . '/../includes/header.php';
                         <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
                             <button type="submit" class="btn btn-primary" style="flex:1;">Send Enquiry &amp; Chat</button>
                             <?php if ($product['status'] === 'available'): ?>
+                                <?php if (!isset($product['is_negotiable']) || (int)$product['is_negotiable'] === 1): ?>
+                                    <button type="button" class="btn btn-outline" data-open-modal="offerModal">Make an Offer</button>
+                                <?php endif; ?>
                                 <button type="button" class="btn btn-outline" data-open-modal="reserveModal">Request Meetup</button>
                                 <button type="button" class="btn btn-accent" data-open-modal="mpesaOrderModal">Pay with M-Pesa</button>
                             <?php endif; ?>
@@ -573,6 +750,51 @@ require_once __DIR__ . '/../includes/header.php';
             <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
                 <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
                 <button type="submit" class="btn btn-primary">Continue to M-Pesa</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal-backdrop" id="offerModal" role="dialog" aria-modal="true" aria-labelledby="offerModalTitle">
+    <div class="modal-card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h3 id="offerModalTitle" style="margin:0;">Make a Price Offer</h3>
+            <button type="button" class="alert-close" data-close-modal>&times;</button>
+        </div>
+        <p class="text-muted" style="font-size:0.86rem;">
+            Listed price: <strong><?= format_kes($product['price']) ?></strong>. Propose a fair campus price for <strong><?= e($product['title']) ?></strong>:
+        </p>
+        <div class="offer-presets mb-1">
+            <?php foreach ([10, 15, 20] as $pctOff): ?>
+                <?php $presetPrice = max(1, (int)round(((float)$product['price']) * (1 - ($pctOff / 100)))); ?>
+                <button type="button" class="btn btn-sm btn-outline" data-offer-preset="<?= $presetPrice ?>">
+                    <?= format_kes($presetPrice) ?> (-<?= $pctOff ?>%)
+                </button>
+            <?php endforeach; ?>
+        </div>
+        <form method="post" action="product.php?id=<?= (int)$product['product_id'] ?>">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="submit_offer">
+            <input type="hidden" name="product_id" value="<?= (int)$product['product_id'] ?>">
+            <div class="form-group">
+                <label for="offeredPriceInput">Your Offer (KES)</label>
+                <input type="number" id="offeredPriceInput" name="offered_price" class="form-control" min="1" max="10000000" step="1" value="<?= max(1, (int)round((float)$product['price'] * 0.9)) ?>" required>
+            </div>
+            <div class="form-group">
+                <label for="offerMeetupZone">Preferred Campus Meetup Spot</label>
+                <select id="offerMeetupZone" name="meetup_location" class="form-control">
+                    <?php foreach (CAMPUS_LOCATIONS as $loc): ?>
+                        <option value="<?= e($loc) ?>" <?= $product['location'] === $loc ? 'selected' : '' ?>><?= e($loc) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="offerNoteInput">Note to Seller (optional, no phone numbers)</label>
+                <textarea id="offerNoteInput" name="offer_note" rows="2" class="form-control" placeholder="e.g. Can pick up at Student Center today"></textarea>
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+                <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary">Send Offer</button>
             </div>
         </form>
     </div>

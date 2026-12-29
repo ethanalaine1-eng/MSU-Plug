@@ -40,6 +40,9 @@ CREATE TABLE IF NOT EXISTS products (
     image_path TEXT,
     status TEXT NOT NULL DEFAULT 'available' CHECK (status IN ('available', 'reserved', 'sold', 'removed')),
     stock_qty INTEGER NOT NULL DEFAULT 1,
+    is_negotiable INTEGER NOT NULL DEFAULT 1,
+    compare_price REAL,
+    deal_label TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (seller_id) REFERENCES users(user_id) ON DELETE CASCADE,
     FOREIGN KEY (category_id) REFERENCES categories(category_id) ON DELETE RESTRICT
@@ -203,6 +206,24 @@ CREATE TABLE IF NOT EXISTS user_blocks (
     UNIQUE (blocker_id, blocked_id),
     FOREIGN KEY (blocker_id) REFERENCES users(user_id) ON DELETE CASCADE,
     FOREIGN KEY (blocked_id) REFERENCES users(user_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS offers (
+    offer_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_id INTEGER NOT NULL,
+    buyer_id INTEGER NOT NULL,
+    seller_id INTEGER NOT NULL,
+    offered_price REAL NOT NULL,
+    counter_price REAL,
+    meetup_location TEXT NOT NULL DEFAULT 'Main Gate / Student Center',
+    note TEXT,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'countered', 'accepted', 'declined', 'cancelled')),
+    order_id INTEGER,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE,
+    FOREIGN KEY (buyer_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    FOREIGN KEY (seller_id) REFERENCES users(user_id) ON DELETE CASCADE
 );
 
 CREATE INDEX IF NOT EXISTS idx_products_status ON products(status);

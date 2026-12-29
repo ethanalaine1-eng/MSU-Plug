@@ -41,6 +41,9 @@ CREATE TABLE IF NOT EXISTS products (
     image_path VARCHAR(255) NULL,
     status ENUM('available', 'reserved', 'sold', 'removed') NOT NULL DEFAULT 'available',
     stock_qty INT NOT NULL DEFAULT 1,
+    is_negotiable TINYINT(1) NOT NULL DEFAULT 1,
+    compare_price DECIMAL(10, 2) NULL,
+    deal_label VARCHAR(40) NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_products_seller FOREIGN KEY (seller_id) REFERENCES users(user_id) ON DELETE CASCADE,
     CONSTRAINT fk_products_category FOREIGN KEY (category_id) REFERENCES categories(category_id) ON DELETE RESTRICT,
@@ -212,4 +215,24 @@ CREATE TABLE IF NOT EXISTS user_blocks (
     CONSTRAINT fk_block_blocker FOREIGN KEY (blocker_id) REFERENCES users(user_id) ON DELETE CASCADE,
     CONSTRAINT fk_block_blocked FOREIGN KEY (blocked_id) REFERENCES users(user_id) ON DELETE CASCADE,
     INDEX idx_block_pair (blocker_id, blocked_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS offers (
+    offer_id INT AUTO_INCREMENT PRIMARY KEY,
+    product_id INT NOT NULL,
+    buyer_id INT NOT NULL,
+    seller_id INT NOT NULL,
+    offered_price DECIMAL(10, 2) NOT NULL,
+    counter_price DECIMAL(10, 2) NULL,
+    meetup_location VARCHAR(120) NOT NULL DEFAULT 'Main Gate / Student Center',
+    note TEXT NULL,
+    status ENUM('pending', 'countered', 'accepted', 'declined', 'cancelled') NOT NULL DEFAULT 'pending',
+    order_id INT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_offer_product FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE,
+    CONSTRAINT fk_offer_buyer FOREIGN KEY (buyer_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    CONSTRAINT fk_offer_seller FOREIGN KEY (seller_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    INDEX idx_offer_seller (seller_id, status),
+    INDEX idx_offer_buyer (buyer_id, status)
 ) ENGINE=InnoDB;
