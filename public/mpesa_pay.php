@@ -111,7 +111,7 @@ require_once __DIR__ . '/../includes/header.php';
         <div>
             <h1>Pay with M-Pesa</h1>
             <p class="text-muted" style="margin:0.2rem 0 0;">
-                Order #ORD-<?= str_pad((string)$orderId, 4, '0', STR_PAD_LEFT) ?> &bull;
+                Order #<?= (int)$orderId ?> &bull;
                 Mode: <strong><?= $isLiveMode ? 'Safaricom Daraja (' . e(ucfirst(MPESA_MODE)) . ')' : 'Local STK Sandbox Simulator' ?></strong>
             </p>
         </div>

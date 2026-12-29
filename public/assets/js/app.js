@@ -867,6 +867,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const clone = mainEl.cloneNode(true);
         clone.querySelectorAll('.flash-stack, input[name="csrf_token"]').forEach((el) => el.remove());
         clone.querySelectorAll('.modal-backdrop.open').forEach((el) => el.classList.remove('open'));
+        clone.querySelectorAll('#promoCarousel').forEach((el) => el.remove());
         return clone.innerHTML.replace(/\s+/g, ' ').trim();
     };
 
@@ -883,7 +884,9 @@ document.addEventListener('DOMContentLoaded', () => {
             if (refreshBusy || document.hidden || isDirty) return;
             const active = document.activeElement;
             if (active && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName)) return;
-            if (document.querySelector('.modal-backdrop.open')) return;
+            if (document.querySelector('.modal-backdrop.open, .lightbox-backdrop.open, .trust-popover[open]')) return;
+            const mLayout = document.getElementById('marketLayout');
+            if (mLayout && !mLayout.classList.contains('filters-collapsed')) return;
             if (document.getElementById('assistantPanel')?.classList.contains('open')) return;
             if (document.getElementById('notifDropdown')?.classList.contains('open')) return;
             if (document.querySelector('.flash-stack .alert')) return;
@@ -920,7 +923,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     for (let i = 0; i < curKids.length; i++) {
                         const c = curKids[i];
                         const n = nextKids[i];
-                        if (c.outerHTML === n.outerHTML) continue;
+                        if (c.id === 'promoCarousel' || c.outerHTML === n.outerHTML) continue;
                         if (c.tagName !== n.tagName) {
                             c.replaceWith(document.importNode(n, true));
                             continue;
