@@ -47,6 +47,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($action === 'set_promo') {
+        if ($user['role'] !== 'admin') {
+            set_flash('error', 'Only administrators can publish promotional offers.');
+            redirect_to('dashboard.php');
+        }
         $salePrice = (float)($_POST['sale_price'] ?? 0);
         $wasPriceRaw = trim((string)($_POST['compare_price'] ?? ''));
         $dealLabel = trim((string)($_POST['deal_label'] ?? ''));
@@ -205,7 +209,9 @@ require_once __DIR__ . '/../includes/header.php';
                                 </td>
                                 <td>
                                     <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
-                                        <button type="button" class="btn btn-sm btn-accent" data-open-modal="promoModal<?= (int)$item['product_id'] ?>">Put on Offer</button>
+                                        <?php if ($user['role'] === 'admin'): ?>
+                                            <button type="button" class="btn btn-sm btn-accent" data-open-modal="promoModal<?= (int)$item['product_id'] ?>">Put on Offer</button>
+                                        <?php endif; ?>
                                         <a href="listing_form.php?id=<?= (int)$item['product_id'] ?>" class="btn btn-sm btn-outline">Edit</a>
                                         <form method="post" action="dashboard.php" data-confirm="Remove this listing from the marketplace?">
                                             <?= csrf_field() ?>
@@ -224,6 +230,7 @@ require_once __DIR__ . '/../includes/header.php';
     </div>
 </div>
 
+<?php if ($user['role'] === 'admin'): ?>
 <?php foreach ($listings as $item): ?>
     <div class="modal-backdrop" id="promoModal<?= (int)$item['product_id'] ?>" role="dialog" aria-modal="true" aria-labelledby="promoTitle<?= (int)$item['product_id'] ?>">
         <div class="modal-card">
@@ -265,5 +272,6 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
     </div>
 <?php endforeach; ?>
+<?php endif; ?>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

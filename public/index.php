@@ -211,7 +211,7 @@ require_once __DIR__ . '/../includes/header.php';
                 <span class="promo-kicker">NAME YOUR PRICE</span>
                 <h2 class="promo-headline">MAKE AN OFFER</h2>
                 <p class="promo-sub">SEND OFFERS &amp; COUNTER-OFFERS &bull; PAY ON-PLATFORM WITH M-PESA</p>
-                <a href="listing_form.php" class="btn promo-cta">Post a Deal &rarr;</a>
+                <a href="index.php?deals=1#catalog" class="btn promo-cta">Browse Deals &rarr;</a>
             </div>
         </div>
         <button type="button" class="promo-nav promo-prev" data-promo-step="-1" aria-label="Previous promo slide">&lsaquo;</button>

@@ -12,6 +12,7 @@ require_once __DIR__ . '/../includes/helpers.php';
 $pdo = get_db();
 $user = require_login();
 $userId = (int)$user['user_id'];
+$isAdmin = ($user['role'] === 'admin');
 
 $productId = (int)($_GET['id'] ?? $_POST['product_id'] ?? 0);
 $editing = $productId > 0;
@@ -65,8 +66,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $form['title']             = trim((string)($_POST['title'] ?? ''));
     $form['category_id']       = (int)($_POST['category_id'] ?? 0);
     $form['price']             = trim((string)($_POST['price'] ?? ''));
-    $form['compare_price']     = trim((string)($_POST['compare_price'] ?? ''));
-    $form['deal_label']        = trim((string)($_POST['deal_label'] ?? ''));
+    if ($isAdmin) {
+        $form['compare_price'] = trim((string)($_POST['compare_price'] ?? ''));
+        $form['deal_label']    = trim((string)($_POST['deal_label'] ?? ''));
+    } else {
+        $form['compare_price'] = $editing ? (string)($existing['compare_price'] ?? '') : '';
+        $form['deal_label']    = $editing ? (string)($existing['deal_label'] ?? '') : '';
+    }
     $form['is_negotiable']     = !empty($_POST['is_negotiable']) ? 1 : 0;
     $form['product_condition'] = trim((string)($_POST['product_condition'] ?? 'Used - Good'));
     $form['location']          = trim((string)($_POST['location'] ?? 'Siriba Campus'));
@@ -90,12 +96,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'Price must be between 1 and 10,000,000 KES.';
     }
     $comparePriceVal = null;
-    if ($form['compare_price'] !== '') {
+    if ($isAdmin && $form['compare_price'] !== '') {
         if (!is_numeric($form['compare_price']) || (float)$form['compare_price'] <= (float)$form['price'] || (float)$form['compare_price'] > 10000000) {
             $errors[] = 'Original ("Was") price must be greater than your selling price so the discount % is valid.';
         } else {
             $comparePriceVal = (float)$form['compare_price'];
         }
+    } elseif (!$isAdmin && $editing && !empty($existing['compare_price']) && (float)$existing['compare_price'] > (float)$form['price']) {
+        $comparePriceVal = (float)$existing['compare_price'];
+    }
+    if (!$isAdmin) {
+        $form['deal_label'] = $editing ? (string)($existing['deal_label'] ?? '') : '';
     }
     if ($form['deal_label'] !== '' && !in_array($form['deal_label'], DEAL_LABELS, true)) {
         $form['deal_label'] = '';
@@ -277,23 +288,25 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
             </div>
 
-            <div class="price-row">
-                <div class="form-group">
-                    <label for="compare_price">Original &ldquo;Was&rdquo; Price <small class="text-muted">(optional, shows % OFF badge)</small></label>
-                    <input type="number" id="compare_price" name="compare_price" class="form-control" min="1" step="1" value="<?= e((string)$form['compare_price']) ?>" placeholder="e.g. 2200">
-                    <small id="discountPreviewHint" class="text-muted"></small>
-                </div>
+            <?php if ($isAdmin): ?>
+                <div class="price-row">
+                    <div class="form-group">
+                        <label for="compare_price">Original &ldquo;Was&rdquo; Price <small class="text-muted">(admin offer only, shows % OFF badge)</small></label>
+                        <input type="number" id="compare_price" name="compare_price" class="form-control" min="1" step="1" value="<?= e((string)$form['compare_price']) ?>" placeholder="e.g. 2200">
+                        <small id="discountPreviewHint" class="text-muted"></small>
+                    </div>
 
-                <div class="form-group">
-                    <label for="deal_label">Deal / Offer Badge <small class="text-muted">(optional)</small></label>
-                    <select id="deal_label" name="deal_label" class="form-control">
-                        <option value="">Regular Listing (No promo badge)</option>
-                        <?php foreach (DEAL_LABELS as $dl): ?>
-                            <option value="<?= e($dl) ?>" <?= $form['deal_label'] === $dl ? 'selected' : '' ?>><?= e($dl) ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <div class="form-group">
+                        <label for="deal_label">Deal / Offer Badge <small class="text-muted">(admin only)</small></label>
+                        <select id="deal_label" name="deal_label" class="form-control">
+                            <option value="">Regular Listing (No promo badge)</option>
+                            <?php foreach (DEAL_LABELS as $dl): ?>
+                                <option value="<?= e($dl) ?>" <?= $form['deal_label'] === $dl ? 'selected' : '' ?>><?= e($dl) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
                 </div>
-            </div>
+            <?php endif; ?>
 
             <div class="form-group" style="display:flex; align-items:center; gap:0.5rem;">
                 <input type="checkbox" id="is_negotiable" name="is_negotiable" value="1" <?= !empty($form['is_negotiable']) ? 'checked' : '' ?> style="width:16px; height:16px; accent-color:var(--primary);">
