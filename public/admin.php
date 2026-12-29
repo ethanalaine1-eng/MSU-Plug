@@ -87,6 +87,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             set_flash('warning', "You can't delete your own administrator account.");
         } else {
             $pdo->prepare('DELETE FROM users WHERE user_id = ?')->execute([$targetId]);
+            cleanup_orphaned_records($pdo);
             set_flash('info', 'User account deleted.');
         }
     }
@@ -213,7 +214,14 @@ $allPayments = $pdo->query(
      ORDER BY mt.transaction_id DESC"
 )->fetchAll();
 
-$paidVolume = (float)$pdo->query("SELECT COALESCE(SUM(amount), 0) FROM mpesa_transactions WHERE status = 'paid'")->fetchColumn();
+$paidVolume = 0.0;
+foreach ($allPayments as $tx) {
+    if (($tx['status'] ?? '') === 'paid') {
+        $paidVolume += (float)$tx['amount'];
+    }
+}
+$metrics['orders'] = count($allOrders);
+$metrics['inquiries'] = count($allConversations);
 
 $pageTitle = 'Admin Panel';
 require_once __DIR__ . '/../includes/header.php';

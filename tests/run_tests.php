@@ -418,5 +418,13 @@ assert_true($trustAfterCash === $trustBeforeCash, 'Trust Score: Cash-at-meetup l
 // Timezone Consistency Test (UTC DB CURRENT_TIMESTAMP displayed in Africa/Nairobi)
 assert_true(time_ago(gmdate('Y-m-d H:i:s')) === 'Just now', 'Timezones: UTC database timestamp resolves to Just now in Africa/Nairobi');
 
+// Orphaned Transaction Cleanup Test (matches M-Pesa Paid card to visible transactions)
+$pdo->exec('PRAGMA foreign_keys = OFF;');
+$pdo->exec("INSERT INTO mpesa_transactions (order_id, buyer_id, seller_id, product_id, phone_number, amount, merchant_request_id, checkout_request_id, mpesa_receipt_number, mode, status) VALUES (9999, 9999, 1, 9999, '254700000000', 1259, 'MR_ORPHAN', 'CR_ORPHAN', 'RCPTORPHAN', 'simulation', 'paid')");
+$pdo->exec('PRAGMA foreign_keys = ON;');
+cleanup_orphaned_records($pdo);
+$orphanCount = (int)$pdo->query("SELECT COUNT(*) FROM mpesa_transactions WHERE checkout_request_id = 'CR_ORPHAN'")->fetchColumn();
+assert_true($orphanCount === 0, 'Admin Metrics: cleanup_orphaned_records removes orphaned M-Pesa rows from deleted users/listings');
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed > 0 ? 1 : 0);

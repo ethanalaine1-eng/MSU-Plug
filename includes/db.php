@@ -12,6 +12,8 @@ function get_db(): PDO
 {
     static $pdo = null;
     if ($pdo instanceof PDO) {
+        cleanup_orphaned_records($pdo);
+
         return $pdo;
     }
 
@@ -84,6 +86,8 @@ function get_db(): PDO
                 INDEX idx_email_verify_expires (expires_at)
             ) ENGINE=InnoDB"
         );
+
+        cleanup_orphaned_records($pdo);
 
         return $pdo;
     }
@@ -234,5 +238,25 @@ function get_db(): PDO
         );
     }
 
+    cleanup_orphaned_records($pdo);
+
     return $pdo;
+}
+
+/**
+ * Removes child rows left behind by deleted users or listings (protects SQLite/MyISAM deployments without FK cascade).
+ */
+function cleanup_orphaned_records(PDO $pdo): void
+{
+    $pdo->exec('DELETE FROM products WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = products.seller_id)');
+    $pdo->exec('DELETE FROM orders WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = orders.buyer_id) OR NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = orders.seller_id) OR NOT EXISTS (SELECT 1 FROM products p WHERE p.product_id = orders.product_id)');
+    $pdo->exec('DELETE FROM mpesa_transactions WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = mpesa_transactions.buyer_id) OR NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = mpesa_transactions.seller_id) OR NOT EXISTS (SELECT 1 FROM products p WHERE p.product_id = mpesa_transactions.product_id) OR NOT EXISTS (SELECT 1 FROM orders o WHERE o.order_id = mpesa_transactions.order_id)');
+    $pdo->exec('DELETE FROM inquiries WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = inquiries.buyer_id) OR NOT EXISTS (SELECT 1 FROM products p WHERE p.product_id = inquiries.product_id)');
+    $pdo->exec('DELETE FROM messages WHERE NOT EXISTS (SELECT 1 FROM inquiries i WHERE i.inquiry_id = messages.inquiry_id) OR NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = messages.sender_id) OR NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = messages.receiver_id)');
+    $pdo->exec('DELETE FROM reviews WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.order_id = reviews.order_id) OR NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = reviews.reviewer_id) OR NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = reviews.seller_id)');
+    $pdo->exec('DELETE FROM reports WHERE NOT EXISTS (SELECT 1 FROM products p WHERE p.product_id = reports.product_id) OR NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = reports.reporter_id)');
+    $pdo->exec('DELETE FROM watchlist WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = watchlist.user_id) OR NOT EXISTS (SELECT 1 FROM products p WHERE p.product_id = watchlist.product_id)');
+    $pdo->exec('DELETE FROM product_images WHERE NOT EXISTS (SELECT 1 FROM products p WHERE p.product_id = product_images.product_id)');
+    $pdo->exec('DELETE FROM remember_tokens WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = remember_tokens.user_id)');
+    $pdo->exec('DELETE FROM email_verifications WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = email_verifications.user_id)');
 }
