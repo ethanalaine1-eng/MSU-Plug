@@ -64,8 +64,8 @@ $adminEmail = 'test.admin@maseno.ac.ke';
 $adminName  = 'Test Admin';
 $adminPass  = 'TestAdminPass#2026';
 $pdo->prepare(
-    'INSERT INTO users (full_name, email, email_hash, username_hash, phone, password_hash, role, status, campus_location, bio, is_verified, email_verified)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    'INSERT INTO users (full_name, email, email_hash, username_hash, phone, password_hash, role, status, campus_location, bio, is_verified, email_verified, is_primary_admin)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
 )->execute([
     pii_encrypt($adminName),
     pii_encrypt($adminEmail),
@@ -77,6 +77,7 @@ $pdo->prepare(
     'active',
     'Siriba Campus',
     'Primary Platform Administrator',
+    1,
     1,
     1,
 ]);
@@ -531,6 +532,76 @@ $bumpTs = gmdate('Y-m-d H:i:s');
 $pdo->prepare('UPDATE products SET bumped_at = ? WHERE product_id = ?')->execute([$bumpTs, $mpProdId]);
 $bumpedVal = $pdo->query("SELECT bumped_at FROM products WHERE product_id = {$mpProdId}")->fetchColumn();
 assert_true($bumpedVal === $bumpTs, 'Listings: Bump to Top updates bumped_at timestamp');
+
+// Main Admin Protection & Ban/Deletion Approval Governance Tests
+$secEmail = 'secondary.admin@maseno.ac.ke';
+$pdo->prepare(
+    'INSERT INTO users (full_name, email, email_hash, username_hash, phone, password_hash, role, status, campus_location, is_verified, email_verified, is_primary_admin)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+)->execute([
+    pii_encrypt('Secondary Admin'),
+    pii_encrypt($secEmail),
+    hash_identifier($secEmail),
+    hash_identifier('Secondary Admin'),
+    pii_encrypt('0733444555'),
+    password_hash('SecAdminPass9!', PASSWORD_DEFAULT),
+    'seller',
+    'active',
+    'Siriba Campus',
+    1,
+    1,
+    0,
+]);
+$secAdminId = (int)$pdo->lastInsertId();
+$mainActor = $pdo->query("SELECT * FROM users WHERE user_id = {$mpAdminId}")->fetch();
+
+$promRes = admin_moderate_user_account($pdo, $mainActor, $secAdminId, 'make_admin');
+$secActor = $pdo->query("SELECT * FROM users WHERE user_id = {$secAdminId}")->fetch();
+assert_true($promRes['ok'] && $secActor['role'] === 'admin' && !is_primary_admin($secActor), 'Governance: Main Admin can promote secondary admin without granting primary status');
+
+$banMainTry = admin_moderate_user_account($pdo, $secActor, $mpAdminId, 'suspend');
+$delMainTry = admin_moderate_user_account($pdo, $secActor, $mpAdminId, 'delete');
+$demoteMainTry = admin_moderate_user_account($pdo, $secActor, $mpAdminId, 'remove_admin');
+$mainStillActive = $pdo->query("SELECT role, status, is_primary_admin FROM users WHERE user_id = {$mpAdminId}")->fetch();
+assert_true(
+    !$banMainTry['ok'] && !$delMainTry['ok'] && !$demoteMainTry['ok']
+    && $mainStillActive['role'] === 'admin'
+    && $mainStillActive['status'] === 'active'
+    && (int)$mainStillActive['is_primary_admin'] === 1,
+    'Security: Secondary admin cannot suspend, demote, or delete the Main Administrator'
+);
+
+$secReqBan = admin_moderate_user_account($pdo, $secActor, $mpBuyerId, 'suspend', ['reason' => 'Suspicious behavior']);
+$buyerStatusBeforeApproval = $pdo->query("SELECT status FROM users WHERE user_id = {$mpBuyerId}")->fetchColumn();
+$pendingBanReq = $pdo->query("SELECT request_id, status FROM admin_action_requests WHERE target_user_id = {$mpBuyerId} AND action_type = 'suspend' ORDER BY request_id DESC LIMIT 1")->fetch();
+assert_true(
+    $secReqBan['ok'] && $buyerStatusBeforeApproval === 'active' && $pendingBanReq && $pendingBanReq['status'] === 'pending',
+    'Governance: Secondary admin ban action queues request for Main Admin instead of banning immediately'
+);
+
+$mainNotifAfterQueue = get_user_notifications($pdo, $mpAdminId, 'admin');
+$hasApprovalAlert = false;
+foreach ($mainNotifAfterQueue['items'] as $nItem) {
+    if (str_contains((string)$nItem['title'], 'Approval')) {
+        $hasApprovalAlert = true;
+        break;
+    }
+}
+assert_true($hasApprovalAlert, 'Notifications: Main Admin receives approval alert for queued ban/delete requests');
+
+$secApproveSelf = review_admin_action_request($pdo, $secActor, (int)$pendingBanReq['request_id'], 'approve');
+assert_true(!$secApproveSelf['ok'], 'Security: Secondary admin cannot approve ban/deletion requests');
+
+$mainDecline = review_admin_action_request($pdo, $mainActor, (int)$pendingBanReq['request_id'], 'reject', 'Needs warning first');
+$buyerAfterDecline = $pdo->query("SELECT status FROM users WHERE user_id = {$mpBuyerId}")->fetchColumn();
+assert_true($mainDecline['ok'] && $buyerAfterDecline === 'active', 'Governance: Declining queued ban leaves account active');
+
+$secReqDel = admin_moderate_user_account($pdo, $secActor, $mpBuyerId, 'delete', ['reason' => 'Confirmed spammer']);
+$delReqId = (int)$pdo->query("SELECT request_id FROM admin_action_requests WHERE target_user_id = {$mpBuyerId} AND action_type = 'delete' AND status = 'pending' LIMIT 1")->fetchColumn();
+$buyerExistsBeforeDel = (int)$pdo->query("SELECT COUNT(*) FROM users WHERE user_id = {$mpBuyerId}")->fetchColumn();
+$mainApproveDel = review_admin_action_request($pdo, $mainActor, $delReqId, 'approve', 'Confirmed');
+$buyerExistsAfterDel = (int)$pdo->query("SELECT COUNT(*) FROM users WHERE user_id = {$mpBuyerId}")->fetchColumn();
+assert_true($secReqDel['ok'] && $buyerExistsBeforeDel === 1 && $mainApproveDel['ok'] && $buyerExistsAfterDel === 0, 'Governance: Secondary deletion request waits for Main Admin approval before deleting user');
 
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed > 0 ? 1 : 0);

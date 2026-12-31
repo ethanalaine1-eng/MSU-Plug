@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS users (
     bio TEXT NULL,
     is_verified TINYINT(1) NOT NULL DEFAULT 0,
     email_verified TINYINT(1) NOT NULL DEFAULT 0,
+    is_primary_admin TINYINT(1) NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_users_username_hash (username_hash)
 ) ENGINE=InnoDB;
@@ -228,4 +229,21 @@ CREATE TABLE IF NOT EXISTS verification_requests (
     reviewed_at DATETIME NULL,
     CONSTRAINT fk_verify_req_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
     INDEX idx_verify_req_status (status, created_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS admin_action_requests (
+    request_id INT AUTO_INCREMENT PRIMARY KEY,
+    target_user_id INT NOT NULL,
+    requested_by INT NOT NULL,
+    action_type ENUM('suspend', 'delete') NOT NULL,
+    reason VARCHAR(255) NULL,
+    report_id INT NULL,
+    status ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
+    reviewed_by INT NULL,
+    admin_note VARCHAR(255) NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    reviewed_at DATETIME NULL,
+    CONSTRAINT fk_action_req_target FOREIGN KEY (target_user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    CONSTRAINT fk_action_req_by FOREIGN KEY (requested_by) REFERENCES users(user_id) ON DELETE CASCADE,
+    INDEX idx_action_req_status (status, created_at)
 ) ENGINE=InnoDB;

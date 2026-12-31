@@ -194,7 +194,7 @@ function restore_user_from_remember_token(PDO $pdo, ?string $rawToken = null): ?
     $tokenHash = hash('sha256', strtolower($rawToken));
     $stmt = $pdo->prepare(
         'SELECT rt.token_id, rt.expires_at,
-                u.user_id, u.full_name, u.email, u.phone, u.role, u.status, u.campus_location, u.bio, u.is_verified, u.email_verified, u.created_at
+                u.user_id, u.full_name, u.email, u.phone, u.role, u.status, u.campus_location, u.bio, u.is_verified, u.email_verified, u.is_primary_admin, u.created_at
          FROM remember_tokens rt
          JOIN users u ON rt.user_id = u.user_id
          WHERE rt.token_hash = ? LIMIT 1'
@@ -258,7 +258,7 @@ function current_user(): ?array
         }
 
         $stmt = $pdo->prepare(
-            'SELECT user_id, full_name, email, phone, role, status, campus_location, bio, is_verified, email_verified, created_at
+            'SELECT user_id, full_name, email, phone, role, status, campus_location, bio, is_verified, email_verified, is_primary_admin, created_at
              FROM users WHERE user_id = ? LIMIT 1'
         );
         $stmt->execute([(int)$_SESSION['user_id']]);
@@ -424,6 +424,13 @@ function require_login(string $redirect = 'login'): array
         exit;
     }
     return $user;
+}
+
+function is_primary_admin(?array $user): bool
+{
+    return $user !== null
+        && ($user['role'] ?? '') === 'admin'
+        && (int)($user['is_primary_admin'] ?? 0) === 1;
 }
 
 function require_role(array $allowedRoles): array

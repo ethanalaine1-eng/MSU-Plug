@@ -83,10 +83,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $isFirstAdmin = (int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn() === 0;
             $assignedRole = $isFirstAdmin ? 'admin' : $form['role'];
             $assignedVerified = $isFirstAdmin ? 1 : 0;
+            $assignedPrimaryAdmin = $isFirstAdmin ? 1 : 0;
 
             $stmt = $pdo->prepare(
-                'INSERT INTO users (full_name, email, email_hash, username_hash, phone, password_hash, role, status, campus_location, bio, is_verified, email_verified)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                'INSERT INTO users (full_name, email, email_hash, username_hash, phone, password_hash, role, status, campus_location, bio, is_verified, email_verified, is_primary_admin)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
             $stmt->execute([
                 pii_encrypt($form['full_name']),
@@ -101,6 +102,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $form['bio'],
                 $assignedVerified,
                 0,
+                $assignedPrimaryAdmin,
             ]);
 
             $newId = (int)$pdo->lastInsertId();

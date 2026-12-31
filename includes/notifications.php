@@ -160,9 +160,10 @@ function get_user_notifications(PDO $pdo, int $userId, string $role = 'buyer'): 
         }
     }
 
-    // 3. Admin pending reports & verification requests
+    // 3. Admin pending reports, verification requests, and (Main Admin) account ban/deletion approvals
     $pendingReports = 0;
     $pendingVerifications = 0;
+    $pendingAccountActions = 0;
     if ($role === 'admin') {
         $pendingReports = (int)$pdo->query("SELECT COUNT(*) FROM reports WHERE status = 'pending'")->fetchColumn();
         if ($pendingReports > 0) {
@@ -186,14 +187,29 @@ function get_user_notifications(PDO $pdo, int $userId, string $role = 'buyer'): 
                 'time'  => 'Moderation',
             ];
         }
+        $primaryStmt = $pdo->prepare('SELECT is_primary_admin FROM users WHERE user_id = ? LIMIT 1');
+        $primaryStmt->execute([$userId]);
+        if ((int)$primaryStmt->fetchColumn() === 1) {
+            $pendingAccountActions = (int)$pdo->query("SELECT COUNT(*) FROM admin_action_requests WHERE status = 'pending'")->fetchColumn();
+            if ($pendingAccountActions > 0) {
+                $items[] = [
+                    'id'    => "admin-actions-{$pendingAccountActions}",
+                    'type'  => 'admin',
+                    'title' => 'Account Ban / Deletion Approvals',
+                    'body'  => "{$pendingAccountActions} moderation action request" . ($pendingAccountActions === 1 ? '' : 's') . ' awaiting Main Admin approval.',
+                    'url'   => 'admin?tab=users',
+                    'time'  => 'Approval',
+                ];
+            }
+        }
     }
 
-    $totalCount = $orderAlertsCount + $unreadMessages + $pendingReports + $pendingVerifications;
+    $totalCount = $orderAlertsCount + $unreadMessages + $pendingReports + $pendingVerifications + $pendingAccountActions;
 
     return [
         'unread_messages' => $unreadMessages,
         'order_alerts'    => $orderAlertsCount,
-        'pending_reports' => $pendingReports + $pendingVerifications,
+        'pending_reports' => $pendingReports + $pendingVerifications + $pendingAccountActions,
         'total'           => $totalCount,
         'items'           => array_slice($items, 0, 10),
     ];

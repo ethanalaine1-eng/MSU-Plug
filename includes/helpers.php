@@ -696,6 +696,185 @@ function complete_order_and_update_stock(PDO $pdo, int $orderId): array
     }
 }
 
+/**
+ * Queues a ban (suspend) or deletion request for Main Administrator review.
+ * Protects the Main Administrator and fellow admins from secondary-admin moderation actions.
+ */
+function queue_admin_action_request(PDO $pdo, array $actor, int $targetUserId, string $actionType, string $reason = '', ?int $reportId = null): array
+{
+    if (!in_array($actionType, ['suspend', 'delete'], true)) {
+        return ['ok' => false, 'flash_type' => 'error', 'message' => 'Invalid moderation action requested.'];
+    }
+    if ($targetUserId <= 0 || $targetUserId === (int)($actor['user_id'] ?? 0)) {
+        return ['ok' => false, 'flash_type' => 'warning', 'message' => 'You cannot perform this action on your own account.'];
+    }
+
+    $stmt = $pdo->prepare('SELECT user_id, role, status, is_primary_admin FROM users WHERE user_id = ? LIMIT 1');
+    $stmt->execute([$targetUserId]);
+    $target = $stmt->fetch();
+    if (!$target) {
+        return ['ok' => false, 'flash_type' => 'error', 'message' => 'Target user account not found.'];
+    }
+    if ((int)($target['is_primary_admin'] ?? 0) === 1 || $target['role'] === 'admin') {
+        return ['ok' => false, 'flash_type' => 'error', 'message' => 'Only the Main Administrator can manage administrator accounts.'];
+    }
+
+    $dupStmt = $pdo->prepare("SELECT COUNT(*) FROM admin_action_requests WHERE target_user_id = ? AND action_type = ? AND status = 'pending'");
+    $dupStmt->execute([$targetUserId, $actionType]);
+    if ((int)$dupStmt->fetchColumn() > 0) {
+        $label = $actionType === 'delete' ? 'deletion' : 'ban/suspension';
+        return ['ok' => false, 'flash_type' => 'info', 'message' => "A {$label} request for this account is already waiting for Main Admin approval."];
+    }
+
+    $cleanReason = mb_substr(trim($reason), 0, 255);
+    $ins = $pdo->prepare(
+        "INSERT INTO admin_action_requests (target_user_id, requested_by, action_type, reason, report_id, status)
+         VALUES (?, ?, ?, ?, ?, 'pending')"
+    );
+    $ins->execute([
+        $targetUserId,
+        (int)$actor['user_id'],
+        $actionType,
+        $cleanReason !== '' ? $cleanReason : null,
+        $reportId !== null && $reportId > 0 ? $reportId : null,
+    ]);
+
+    $label = $actionType === 'delete' ? 'Account deletion' : 'Account ban';
+    return ['ok' => true, 'flash_type' => 'info', 'message' => "{$label} request sent to the Main Administrator for approval."];
+}
+
+/**
+ * Applies or queues admin account moderation actions with Main Administrator governance.
+ */
+function admin_moderate_user_account(PDO $pdo, array $actor, int $targetUserId, string $operation, array $opts = []): array
+{
+    $isMain = is_primary_admin($actor);
+    if ($targetUserId <= 0 || $targetUserId === (int)($actor['user_id'] ?? 0)) {
+        return ['ok' => false, 'flash_type' => 'warning', 'message' => 'You cannot modify your own administrator account here.'];
+    }
+
+    $stmt = $pdo->prepare('SELECT user_id, role, status, is_primary_admin FROM users WHERE user_id = ? LIMIT 1');
+    $stmt->execute([$targetUserId]);
+    $target = $stmt->fetch();
+    if (!$target) {
+        return ['ok' => false, 'flash_type' => 'error', 'message' => 'User account not found.'];
+    }
+    if ((int)($target['is_primary_admin'] ?? 0) === 1) {
+        return ['ok' => false, 'flash_type' => 'error', 'message' => 'The Main Administrator account is protected and cannot be suspended, demoted, or deleted.'];
+    }
+
+    if (in_array($operation, ['make_admin', 'remove_admin'], true)) {
+        if (!$isMain) {
+            return ['ok' => false, 'flash_type' => 'error', 'message' => 'Only the Main Administrator can grant or remove administrator privileges.'];
+        }
+        $newRole = $operation === 'make_admin' ? 'admin' : 'seller';
+        $pdo->prepare('UPDATE users SET role = ? WHERE user_id = ? AND is_primary_admin = 0')->execute([$newRole, $targetUserId]);
+        return ['ok' => true, 'flash_type' => 'success', 'message' => 'User role updated to ' . $newRole . '.'];
+    }
+
+    if ($operation === 'activate') {
+        if (!$isMain) {
+            return ['ok' => false, 'flash_type' => 'error', 'message' => 'Only the Main Administrator can lift an account ban or suspension.'];
+        }
+        $pdo->prepare("UPDATE users SET status = 'active' WHERE user_id = ?")->execute([$targetUserId]);
+        return ['ok' => true, 'flash_type' => 'success', 'message' => 'User account reactivated.'];
+    }
+
+    if ($operation === 'suspend') {
+        if (!$isMain) {
+            return queue_admin_action_request(
+                $pdo,
+                $actor,
+                $targetUserId,
+                'suspend',
+                (string)($opts['reason'] ?? 'Submitted for account suspension review'),
+                isset($opts['report_id']) ? (int)$opts['report_id'] : null
+            );
+        }
+        $pdo->prepare("UPDATE users SET status = 'suspended' WHERE user_id = ? AND is_primary_admin = 0")->execute([$targetUserId]);
+        if (function_exists('revoke_all_user_remember_tokens')) {
+            revoke_all_user_remember_tokens($pdo, $targetUserId);
+        }
+        return ['ok' => true, 'flash_type' => 'success', 'message' => 'User account suspended.'];
+    }
+
+    if ($operation === 'delete') {
+        if (!$isMain) {
+            return queue_admin_action_request(
+                $pdo,
+                $actor,
+                $targetUserId,
+                'delete',
+                (string)($opts['reason'] ?? 'Submitted for permanent account deletion review'),
+                isset($opts['report_id']) ? (int)$opts['report_id'] : null
+            );
+        }
+        $pdo->prepare('DELETE FROM users WHERE user_id = ? AND is_primary_admin = 0')->execute([$targetUserId]);
+        if (function_exists('cleanup_orphaned_records')) {
+            cleanup_orphaned_records($pdo);
+        }
+        return ['ok' => true, 'flash_type' => 'info', 'message' => 'User account permanently deleted.'];
+    }
+
+    return ['ok' => false, 'flash_type' => 'error', 'message' => 'Unknown moderation operation.'];
+}
+
+/**
+ * Allows the Main Administrator to approve or decline a pending ban/deletion request.
+ */
+function review_admin_action_request(PDO $pdo, array $actor, int $requestId, string $decision, string $note = ''): array
+{
+    if (!is_primary_admin($actor)) {
+        return ['ok' => false, 'flash_type' => 'error', 'message' => 'Only the Main Administrator can approve or decline account bans and deletions.'];
+    }
+    if (!in_array($decision, ['approve', 'reject'], true)) {
+        return ['ok' => false, 'flash_type' => 'error', 'message' => 'Invalid review decision.'];
+    }
+
+    $stmt = $pdo->prepare("SELECT * FROM admin_action_requests WHERE request_id = ? AND status = 'pending' LIMIT 1");
+    $stmt->execute([$requestId]);
+    $req = $stmt->fetch();
+    if (!$req) {
+        return ['ok' => false, 'flash_type' => 'warning', 'message' => 'Pending moderation request not found.'];
+    }
+
+    $targetId = (int)$req['target_user_id'];
+    $nowUtc = gmdate('Y-m-d H:i:s');
+    $cleanNote = mb_substr(trim($note), 0, 255);
+
+    if ($decision === 'reject') {
+        $pdo->prepare("UPDATE admin_action_requests SET status = 'rejected', reviewed_by = ?, admin_note = ?, reviewed_at = ? WHERE request_id = ?")
+            ->execute([(int)$actor['user_id'], $cleanNote !== '' ? $cleanNote : null, $nowUtc, $requestId]);
+        return ['ok' => true, 'flash_type' => 'info', 'message' => 'Account moderation request declined.'];
+    }
+
+    $tStmt = $pdo->prepare('SELECT user_id, is_primary_admin FROM users WHERE user_id = ? LIMIT 1');
+    $tStmt->execute([$targetId]);
+    $target = $tStmt->fetch();
+    if (!$target || (int)($target['is_primary_admin'] ?? 0) === 1) {
+        $pdo->prepare("UPDATE admin_action_requests SET status = 'rejected', reviewed_by = ?, admin_note = 'Protected or missing account', reviewed_at = ? WHERE request_id = ?")
+            ->execute([(int)$actor['user_id'], $nowUtc, $requestId]);
+        return ['ok' => false, 'flash_type' => 'error', 'message' => 'Target account cannot be modified.'];
+    }
+
+    $pdo->prepare("UPDATE admin_action_requests SET status = 'approved', reviewed_by = ?, admin_note = ?, reviewed_at = ? WHERE request_id = ?")
+        ->execute([(int)$actor['user_id'], $cleanNote !== '' ? $cleanNote : null, $nowUtc, $requestId]);
+
+    if ($req['action_type'] === 'suspend') {
+        $pdo->prepare("UPDATE users SET status = 'suspended' WHERE user_id = ? AND is_primary_admin = 0")->execute([$targetId]);
+        if (function_exists('revoke_all_user_remember_tokens')) {
+            revoke_all_user_remember_tokens($pdo, $targetId);
+        }
+        return ['ok' => true, 'flash_type' => 'success', 'message' => 'Approved: user account has been suspended.'];
+    }
+
+    $pdo->prepare('DELETE FROM users WHERE user_id = ? AND is_primary_admin = 0')->execute([$targetId]);
+    if (function_exists('cleanup_orphaned_records')) {
+        cleanup_orphaned_records($pdo);
+    }
+    return ['ok' => true, 'flash_type' => 'info', 'message' => 'Approved: user account has been permanently deleted.'];
+}
+
 function redirect_to(string $url): never
 {
     if (session_status() === PHP_SESSION_ACTIVE) {

@@ -73,6 +73,12 @@ function get_db(): PDO
             $pdo->exec("ALTER TABLE users ADD COLUMN email_verified TINYINT(1) NOT NULL DEFAULT 1 AFTER is_verified");
             $pdo->exec("ALTER TABLE users MODIFY COLUMN email_verified TINYINT(1) NOT NULL DEFAULT 0");
         }
+        if (!$pdo->query("SHOW COLUMNS FROM users LIKE 'is_primary_admin'")->fetch()) {
+            $pdo->exec("ALTER TABLE users ADD COLUMN is_primary_admin TINYINT(1) NOT NULL DEFAULT 0 AFTER email_verified");
+        }
+        if ((int)$pdo->query('SELECT COUNT(*) FROM users WHERE is_primary_admin = 1')->fetchColumn() === 0) {
+            $pdo->exec("UPDATE users SET is_primary_admin = 1 WHERE role = 'admin' ORDER BY user_id ASC LIMIT 1");
+        }
         $pdo->exec(
             "CREATE TABLE IF NOT EXISTS email_verifications (
                 verification_id INT AUTO_INCREMENT PRIMARY KEY,
@@ -136,6 +142,24 @@ function get_db(): PDO
                 reviewed_at DATETIME NULL,
                 CONSTRAINT fk_verify_req_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
                 INDEX idx_verify_req_status (status, created_at)
+            ) ENGINE=InnoDB"
+        );
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS admin_action_requests (
+                request_id INT AUTO_INCREMENT PRIMARY KEY,
+                target_user_id INT NOT NULL,
+                requested_by INT NOT NULL,
+                action_type ENUM('suspend', 'delete') NOT NULL,
+                reason VARCHAR(255) NULL,
+                report_id INT NULL,
+                status ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
+                reviewed_by INT NULL,
+                admin_note VARCHAR(255) NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                reviewed_at DATETIME NULL,
+                CONSTRAINT fk_action_req_target FOREIGN KEY (target_user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+                CONSTRAINT fk_action_req_by FOREIGN KEY (requested_by) REFERENCES users(user_id) ON DELETE CASCADE,
+                INDEX idx_action_req_status (status, created_at)
             ) ENGINE=InnoDB"
         );
 
@@ -270,12 +294,35 @@ function get_db(): PDO
                 FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
             )"
         );
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS admin_action_requests (
+                request_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                target_user_id INTEGER NOT NULL,
+                requested_by INTEGER NOT NULL,
+                action_type TEXT NOT NULL CHECK (action_type IN ('suspend', 'delete')),
+                reason TEXT,
+                report_id INTEGER,
+                status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+                reviewed_by INTEGER,
+                admin_note TEXT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                reviewed_at DATETIME,
+                FOREIGN KEY (target_user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+                FOREIGN KEY (requested_by) REFERENCES users(user_id) ON DELETE CASCADE
+            )"
+        );
 
         // Migrate existing users table so legacy accounts remain verified while new ones start unverified
         $userCols = $pdo->query('PRAGMA table_info(users)')->fetchAll();
         $userColNames = array_map(static fn(array $c): string => (string)($c['name'] ?? ''), $userCols);
         if (!in_array('email_verified', $userColNames, true)) {
             $pdo->exec("ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1");
+        }
+        if (!in_array('is_primary_admin', $userColNames, true)) {
+            $pdo->exec("ALTER TABLE users ADD COLUMN is_primary_admin INTEGER NOT NULL DEFAULT 0");
+        }
+        if ((int)$pdo->query('SELECT COUNT(*) FROM users WHERE is_primary_admin = 1')->fetchColumn() === 0) {
+            $pdo->exec("UPDATE users SET is_primary_admin = 1 WHERE user_id = (SELECT user_id FROM users WHERE role = 'admin' ORDER BY user_id ASC LIMIT 1)");
         }
         $pdo->exec(
             "CREATE TABLE IF NOT EXISTS email_verifications (
@@ -286,6 +333,23 @@ function get_db(): PDO
                 expires_at DATETIME NOT NULL,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+            )"
+        );
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS admin_action_requests (
+                request_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                target_user_id INTEGER NOT NULL,
+                requested_by INTEGER NOT NULL,
+                action_type TEXT NOT NULL CHECK (action_type IN ('suspend', 'delete')),
+                reason TEXT,
+                report_id INTEGER,
+                status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+                reviewed_by INTEGER,
+                admin_note TEXT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                reviewed_at DATETIME,
+                FOREIGN KEY (target_user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+                FOREIGN KEY (requested_by) REFERENCES users(user_id) ON DELETE CASCADE
             )"
         );
 
@@ -317,6 +381,23 @@ function get_db(): PDO
             )"
         );
         $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS admin_action_requests (
+                request_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                target_user_id INTEGER NOT NULL,
+                requested_by INTEGER NOT NULL,
+                action_type TEXT NOT NULL CHECK (action_type IN ('suspend', 'delete')),
+                reason TEXT,
+                report_id INTEGER,
+                status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+                reviewed_by INTEGER,
+                admin_note TEXT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                reviewed_at DATETIME,
+                FOREIGN KEY (target_user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+                FOREIGN KEY (requested_by) REFERENCES users(user_id) ON DELETE CASCADE
+            )"
+        );
+        $pdo->exec(
             "CREATE TABLE IF NOT EXISTS user_blocks (
                 block_id INTEGER PRIMARY KEY AUTOINCREMENT,
                 blocker_id INTEGER NOT NULL,
@@ -341,6 +422,23 @@ function get_db(): PDO
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                 reviewed_at DATETIME,
                 FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+            )"
+        );
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS admin_action_requests (
+                request_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                target_user_id INTEGER NOT NULL,
+                requested_by INTEGER NOT NULL,
+                action_type TEXT NOT NULL CHECK (action_type IN ('suspend', 'delete')),
+                reason TEXT,
+                report_id INTEGER,
+                status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+                reviewed_by INTEGER,
+                admin_note TEXT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                reviewed_at DATETIME,
+                FOREIGN KEY (target_user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+                FOREIGN KEY (requested_by) REFERENCES users(user_id) ON DELETE CASCADE
             )"
         );
     }
@@ -369,4 +467,5 @@ function cleanup_orphaned_records(PDO $pdo): void
     $pdo->exec('DELETE FROM password_resets WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = password_resets.user_id)');
     $pdo->exec('DELETE FROM user_blocks WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = user_blocks.blocker_id) OR NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = user_blocks.blocked_id)');
     $pdo->exec('DELETE FROM verification_requests WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = verification_requests.user_id)');
+    $pdo->exec('DELETE FROM admin_action_requests WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = admin_action_requests.target_user_id) OR NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = admin_action_requests.requested_by)');
 }

@@ -13,6 +13,7 @@ require_once __DIR__ . '/../includes/mpesa.php';
 
 $pdo = get_db();
 $admin = require_role(['admin']);
+$isMainAdmin = is_primary_admin($admin);
 $tab = (string)($_GET['tab'] ?? 'users');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -37,11 +38,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($removeListing && $productId > 0) {
                 $pdo->prepare("UPDATE products SET status = 'removed' WHERE product_id = ?")->execute([$productId]);
             }
-            if ($suspendUser && $reportedUserId > 0 && $reportedUserId !== (int)$admin['user_id']) {
-                $pdo->prepare("UPDATE users SET status = 'suspended' WHERE user_id = ? AND role != 'admin'")
-                    ->execute([$reportedUserId]);
+            if ($suspendUser && $reportedUserId > 0) {
+                $res = admin_moderate_user_account($pdo, $admin, $reportedUserId, 'suspend', [
+                    'reason'    => 'Flagged in report #' . $reportId,
+                    'report_id' => $reportId,
+                ]);
+                set_flash($res['flash_type'], 'Report updated. ' . $res['message']);
+            } else {
+                set_flash('success', 'Report updated successfully.');
             }
-            set_flash('success', 'Report updated successfully.');
         }
     }
 
@@ -90,35 +95,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'toggle_user_status') {
         $targetId = (int)($_POST['user_id'] ?? 0);
-        if ($targetId === (int)$admin['user_id']) {
-            set_flash('warning', "You can't suspend yourself.");
-        } else {
-            $newStatus = ($_POST['status'] ?? 'active') === 'suspended' ? 'suspended' : 'active';
-            $pdo->prepare('UPDATE users SET status = ? WHERE user_id = ?')->execute([$newStatus, $targetId]);
-            set_flash('success', 'User account status updated to ' . $newStatus . '.');
-        }
+        $op = ($_POST['status'] ?? 'active') === 'suspended' ? 'suspend' : 'activate';
+        $reason = (string)($_POST['reason'] ?? '');
+        $res = admin_moderate_user_account($pdo, $admin, $targetId, $op, ['reason' => $reason]);
+        set_flash($res['flash_type'], $res['message']);
     }
 
     if ($action === 'toggle_admin_role') {
         $targetId = (int)($_POST['user_id'] ?? 0);
-        if ($targetId === (int)$admin['user_id']) {
-            set_flash('warning', "You can't demote yourself.");
-        } else {
-            $targetRole = ($_POST['role'] ?? 'seller') === 'admin' ? 'admin' : 'seller';
-            $pdo->prepare('UPDATE users SET role = ? WHERE user_id = ?')->execute([$targetRole, $targetId]);
-            set_flash('success', 'User role updated to ' . $targetRole . '.');
-        }
+        $op = ($_POST['role'] ?? 'seller') === 'admin' ? 'make_admin' : 'remove_admin';
+        $res = admin_moderate_user_account($pdo, $admin, $targetId, $op);
+        set_flash($res['flash_type'], $res['message']);
     }
 
     if ($action === 'delete_user') {
         $targetId = (int)($_POST['user_id'] ?? 0);
-        if ($targetId === (int)$admin['user_id']) {
-            set_flash('warning', "You can't delete your own administrator account.");
-        } else {
-            $pdo->prepare('DELETE FROM users WHERE user_id = ?')->execute([$targetId]);
-            cleanup_orphaned_records($pdo);
-            set_flash('info', 'User account deleted.');
-        }
+        $reason = (string)($_POST['reason'] ?? '');
+        $res = admin_moderate_user_account($pdo, $admin, $targetId, 'delete', ['reason' => $reason]);
+        set_flash($res['flash_type'], $res['message']);
+    }
+
+    if ($action === 'review_account_action') {
+        $reqId = (int)($_POST['request_id'] ?? 0);
+        $decision = (string)($_POST['decision'] ?? '');
+        $adminNote = (string)($_POST['admin_note'] ?? '');
+        $res = review_admin_action_request($pdo, $admin, $reqId, $decision, $adminNote);
+        set_flash($res['flash_type'], $res['message']);
     }
 
     if ($action === 'update_order_status') {
@@ -206,7 +208,23 @@ if ($yTop < 4) {
     $yTop = 4;
 }
 
-$allUsers = $pdo->query("SELECT * FROM users ORDER BY CASE WHEN role = 'admin' THEN 1 ELSE 0 END, created_at DESC")->fetchAll();
+$allUsers = $pdo->query("SELECT * FROM users ORDER BY CASE WHEN is_primary_admin = 1 THEN 0 WHEN role = 'admin' THEN 1 ELSE 2 END, created_at DESC")->fetchAll();
+
+$pendingActionRequests = $pdo->query(
+    "SELECT ar.*,
+            tu.full_name AS target_name, tu.email AS target_email, tu.role AS target_role,
+            rb.full_name AS requester_name
+     FROM admin_action_requests ar
+     JOIN users tu ON ar.target_user_id = tu.user_id
+     JOIN users rb ON ar.requested_by = rb.user_id
+     WHERE ar.status = 'pending'
+     ORDER BY ar.created_at ASC, ar.request_id ASC"
+)->fetchAll();
+
+$pendingActionsByUser = [];
+foreach ($pendingActionRequests as $ar) {
+    $pendingActionsByUser[(int)$ar['target_user_id']][(string)$ar['action_type']] = true;
+}
 
 $pendingVerifyRequests = $pdo->query(
     "SELECT vr.*, u.full_name, u.email, u.campus_location
@@ -423,16 +441,77 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
         <?php endif; ?>
 
+        <?php if ($isMainAdmin && !empty($pendingActionRequests)): ?>
+            <div class="card mb-2" style="border-color:#fca5a5; background:#fef2f2;">
+                <h2 style="margin:0 0 0.75rem; font-size:1.1rem; color:#991b1b;">Pending Ban &amp; Deletion Approvals (<?= count($pendingActionRequests) ?>)</h2>
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Target Account</th>
+                                <th>Requested Action</th>
+                                <th>Requested By</th>
+                                <th>Reason</th>
+                                <th>Main Admin Decision</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($pendingActionRequests as $ar): ?>
+                                <tr>
+                                    <td>
+                                        <strong><?= e_pii($ar['target_name']) ?></strong>
+                                        <div class="text-muted" style="font-size:0.78rem;"><?= e_pii($ar['target_email']) ?></div>
+                                    </td>
+                                    <td>
+                                        <span class="badge badge-danger">
+                                            <?= $ar['action_type'] === 'delete' ? 'Permanent Delete' : 'Account Ban / Suspend' ?>
+                                        </span>
+                                    </td>
+                                    <td><?= e_pii($ar['requester_name']) ?></td>
+                                    <td class="text-muted" style="font-size:0.84rem;"><?= !empty($ar['reason']) ? e($ar['reason']) : 'Submitted by moderator' ?></td>
+                                    <td>
+                                        <form method="post" action="admin" style="display:flex; gap:0.4rem; flex-wrap:wrap; margin:0;">
+                                            <?= csrf_field() ?>
+                                            <input type="hidden" name="tab" value="users">
+                                            <input type="hidden" name="action" value="review_account_action">
+                                            <input type="hidden" name="request_id" value="<?= (int)$ar['request_id'] ?>">
+                                            <button type="submit" name="decision" value="approve" class="btn btn-sm btn-danger">
+                                                <?= $ar['action_type'] === 'delete' ? 'Approve &amp; Delete' : 'Approve &amp; Ban' ?>
+                                            </button>
+                                            <button type="submit" name="decision" value="reject" class="btn btn-sm btn-outline">Decline</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        <?php elseif (!$isMainAdmin && !empty($pendingActionRequests)): ?>
+            <div class="alert alert-info mb-2">
+                <span><?= count($pendingActionRequests) ?> ban/deletion request(s) are currently awaiting approval from the Main Administrator.</span>
+            </div>
+        <?php endif; ?>
+
         <div class="user-list-card">
             <?php foreach ($allUsers as $u): ?>
-                <?php $isSelf = (int)$u['user_id'] === (int)$admin['user_id']; ?>
+                <?php
+                $targetUid = (int)$u['user_id'];
+                $isSelf = $targetUid === (int)$admin['user_id'];
+                $isTargetMain = (int)($u['is_primary_admin'] ?? 0) === 1;
+                $isTargetAdmin = $u['role'] === 'admin';
+                $banPending = !empty($pendingActionsByUser[$targetUid]['suspend']);
+                $delPending = !empty($pendingActionsByUser[$targetUid]['delete']);
+                ?>
                 <div class="user-row">
                     <div class="user-row-left">
                         <div class="user-avatar-lg"><?= e(user_initials($u['full_name'])) ?></div>
                         <div>
                             <div class="user-name-line">
                                 <strong><?= e_pii($u['full_name']) ?></strong>
-                                <?php if ($u['role'] === 'admin'): ?>
+                                <?php if ($isTargetMain): ?>
+                                    <span class="role-pill" style="background:var(--primary-light); color:var(--primary);">Main Administrator</span>
+                                <?php elseif ($isTargetAdmin): ?>
                                     <span class="role-pill">Administrator</span>
                                 <?php elseif ($u['role'] === 'seller'): ?>
                                     <span class="role-pill">Seller</span>
@@ -453,49 +532,78 @@ require_once __DIR__ . '/../includes/header.php';
                             <span class="verify-text-off">Unverified</span>
                         <?php endif; ?>
 
-                        <?php if ($isSelf): ?>
-                            <button type="button" class="btn-pill-outline" disabled>Unverify</button>
+                        <?php if ($isSelf || $isTargetMain): ?>
+                            <span class="verify-doc-tag"><?= $isTargetMain ? 'Protected (Main Admin)' : 'Your Account' ?></span>
+                        <?php elseif (!$isMainAdmin && $isTargetAdmin): ?>
+                            <span class="verify-doc-tag">Managed by Main Admin</span>
                         <?php else: ?>
                             <form method="post" action="admin" class="inline-form">
                                 <?= csrf_field() ?>
                                 <input type="hidden" name="tab" value="users">
                                 <input type="hidden" name="action" value="toggle_verify">
-                                <input type="hidden" name="user_id" value="<?= (int)$u['user_id'] ?>">
+                                <input type="hidden" name="user_id" value="<?= $targetUid ?>">
                                 <input type="hidden" name="is_verified" value="<?= (int)$u['is_verified'] === 1 ? '0' : '1' ?>">
                                 <button type="submit" class="btn-pill-outline">
                                     <?= (int)$u['is_verified'] === 1 ? 'Unverify' : 'Verify' ?>
                                 </button>
                             </form>
 
-                            <form method="post" action="admin" class="inline-form">
-                                <?= csrf_field() ?>
-                                <input type="hidden" name="tab" value="users">
-                                <input type="hidden" name="action" value="toggle_user_status">
-                                <input type="hidden" name="user_id" value="<?= (int)$u['user_id'] ?>">
-                                <input type="hidden" name="status" value="<?= $u['status'] === 'active' ? 'suspended' : 'active' ?>">
-                                <button type="submit" class="btn-pill-suspend">
-                                    <?= $u['status'] === 'active' ? 'Suspend' : 'Activate' ?>
-                                </button>
-                            </form>
+                            <?php if ($isMainAdmin): ?>
+                                <form method="post" action="admin" class="inline-form">
+                                    <?= csrf_field() ?>
+                                    <input type="hidden" name="tab" value="users">
+                                    <input type="hidden" name="action" value="toggle_user_status">
+                                    <input type="hidden" name="user_id" value="<?= $targetUid ?>">
+                                    <input type="hidden" name="status" value="<?= $u['status'] === 'active' ? 'suspended' : 'active' ?>">
+                                    <button type="submit" class="btn-pill-suspend">
+                                        <?= $u['status'] === 'active' ? 'Suspend' : 'Activate' ?>
+                                    </button>
+                                </form>
 
-                            <form method="post" action="admin" class="inline-form">
-                                <?= csrf_field() ?>
-                                <input type="hidden" name="tab" value="users">
-                                <input type="hidden" name="action" value="toggle_admin_role">
-                                <input type="hidden" name="user_id" value="<?= (int)$u['user_id'] ?>">
-                                <input type="hidden" name="role" value="<?= $u['role'] === 'admin' ? 'seller' : 'admin' ?>">
-                                <button type="submit" class="btn-pill-outline">
-                                    <?= $u['role'] === 'admin' ? 'Remove admin' : 'Make admin' ?>
-                                </button>
-                            </form>
+                                <form method="post" action="admin" class="inline-form">
+                                    <?= csrf_field() ?>
+                                    <input type="hidden" name="tab" value="users">
+                                    <input type="hidden" name="action" value="toggle_admin_role">
+                                    <input type="hidden" name="user_id" value="<?= $targetUid ?>">
+                                    <input type="hidden" name="role" value="<?= $isTargetAdmin ? 'seller' : 'admin' ?>">
+                                    <button type="submit" class="btn-pill-outline">
+                                        <?= $isTargetAdmin ? 'Remove admin' : 'Make admin' ?>
+                                    </button>
+                                </form>
 
-                            <form method="post" action="admin" class="inline-form" data-confirm-prefix="Permanently delete account for " data-confirm-target="<?= e_pii($u['full_name']) ?>">
-                                <?= csrf_field() ?>
-                                <input type="hidden" name="tab" value="users">
-                                <input type="hidden" name="action" value="delete_user">
-                                <input type="hidden" name="user_id" value="<?= (int)$u['user_id'] ?>">
-                                <button type="submit" class="btn-pill-delete">Delete account</button>
-                            </form>
+                                <form method="post" action="admin" class="inline-form" data-confirm-prefix="Permanently delete account for " data-confirm-target="<?= e_pii($u['full_name']) ?>">
+                                    <?= csrf_field() ?>
+                                    <input type="hidden" name="tab" value="users">
+                                    <input type="hidden" name="action" value="delete_user">
+                                    <input type="hidden" name="user_id" value="<?= $targetUid ?>">
+                                    <button type="submit" class="btn-pill-delete">Delete account</button>
+                                </form>
+                            <?php else: ?>
+                                <?php if ($banPending): ?>
+                                    <span class="badge badge-warning">Ban Pending</span>
+                                <?php elseif ($u['status'] === 'active'): ?>
+                                    <form method="post" action="admin" class="inline-form" data-confirm-prefix="Send ban request to Main Admin for " data-confirm-target="<?= e_pii($u['full_name']) ?>">
+                                        <?= csrf_field() ?>
+                                        <input type="hidden" name="tab" value="users">
+                                        <input type="hidden" name="action" value="toggle_user_status">
+                                        <input type="hidden" name="user_id" value="<?= $targetUid ?>">
+                                        <input type="hidden" name="status" value="suspended">
+                                        <button type="submit" class="btn-pill-suspend">Request Ban</button>
+                                    </form>
+                                <?php endif; ?>
+
+                                <?php if ($delPending): ?>
+                                    <span class="badge badge-warning">Delete Pending</span>
+                                <?php else: ?>
+                                    <form method="post" action="admin" class="inline-form" data-confirm-prefix="Send permanent deletion request to Main Admin for " data-confirm-target="<?= e_pii($u['full_name']) ?>">
+                                        <?= csrf_field() ?>
+                                        <input type="hidden" name="tab" value="users">
+                                        <input type="hidden" name="action" value="delete_user">
+                                        <input type="hidden" name="user_id" value="<?= $targetUid ?>">
+                                        <button type="submit" class="btn-pill-delete">Request Delete</button>
+                                    </form>
+                                <?php endif; ?>
+                            <?php endif; ?>
                         <?php endif; ?>
                     </div>
                 </div>
@@ -635,7 +743,9 @@ require_once __DIR__ . '/../includes/header.php';
                                             <button type="submit" name="status" value="resolved" data-set-field="remove_listing" data-set-value="1" class="btn btn-sm btn-danger">Remove Item</button>
                                             <input type="hidden" name="remove_listing" value="">
                                             <?php if (!empty($rep['reported_user_id']) && ($rep['reported_user_role'] ?? '') !== 'admin'): ?>
-                                                <button type="submit" name="status" value="resolved" data-set-field="suspend_user" data-set-value="1" class="btn btn-sm btn-danger">Suspend User</button>
+                                                <button type="submit" name="status" value="resolved" data-set-field="suspend_user" data-set-value="1" class="btn btn-sm btn-danger">
+                                                    <?= $isMainAdmin ? 'Suspend User' : 'Request User Ban' ?>
+                                                </button>
                                                 <input type="hidden" name="suspend_user" value="">
                                             <?php endif; ?>
                                         </form>

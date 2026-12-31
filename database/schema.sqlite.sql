@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS users (
     bio TEXT,
     is_verified INTEGER NOT NULL DEFAULT 0,
     email_verified INTEGER NOT NULL DEFAULT 0,
+    is_primary_admin INTEGER NOT NULL DEFAULT 0,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -218,6 +219,22 @@ CREATE TABLE IF NOT EXISTS verification_requests (
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     reviewed_at DATETIME,
     FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS admin_action_requests (
+    request_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    target_user_id INTEGER NOT NULL,
+    requested_by INTEGER NOT NULL,
+    action_type TEXT NOT NULL CHECK (action_type IN ('suspend', 'delete')),
+    reason TEXT,
+    report_id INTEGER,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+    reviewed_by INTEGER,
+    admin_note TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    reviewed_at DATETIME,
+    FOREIGN KEY (target_user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    FOREIGN KEY (requested_by) REFERENCES users(user_id) ON DELETE CASCADE
 );
 
 CREATE INDEX IF NOT EXISTS idx_products_status ON products(status);
