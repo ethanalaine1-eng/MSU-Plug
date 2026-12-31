@@ -696,5 +696,10 @@ assert_true(
 unblock_user_account($pdo, $mpAdminId, $secAdminId);
 assert_true(!is_chat_blocked($pdo, $mpAdminId, $secAdminId)['blocked'], 'Safety: unblock_user_account clears user block cleanly');
 
+assert_true(
+    file_exists(__DIR__ . '/../public/privacy.php') && file_exists(__DIR__ . '/../public/terms.php'),
+    'Legal: Privacy Policy and Terms & Conditions pages exist'
+);
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed > 0 ? 1 : 0);

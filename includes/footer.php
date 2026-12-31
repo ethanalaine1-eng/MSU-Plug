@@ -28,6 +28,8 @@ declare(strict_types=1);
                 <li><a href="listing_form">Sell an Item</a></li>
                 <li><a href="orders">Orders &amp; 48h Returns</a></li>
                 <li><a href="safety">Campus Safety Guide</a></li>
+                <li><a href="privacy">Privacy Policy</a></li>
+                <li><a href="terms">Terms &amp; Conditions</a></li>
                 <li><button type="button" class="footer-install-link" data-install-app>Install MSU Plug App</button></li>
             </ul>
         </div>
@@ -55,6 +57,11 @@ declare(strict_types=1);
     </div>
     <div class="container footer-bottom">
         <span>&copy; <?= date('Y') ?> MSU Plug. All rights reserved.</span>
+        <span style="display:flex; gap:1rem; flex-wrap:wrap;">
+            <a href="privacy">Privacy Policy</a>
+            <a href="terms">Terms &amp; Conditions</a>
+            <a href="safety">Safety &amp; Help</a>
+        </span>
     </div>
 </footer>
 

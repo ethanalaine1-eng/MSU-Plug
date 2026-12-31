@@ -62,6 +62,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($password !== $confirm) {
         $errors[] = 'Password confirmation does not match.';
     }
+    if (empty($_POST['accept_terms'])) {
+        $errors[] = 'Please accept the Terms & Conditions and Privacy Policy to continue.';
+    }
 
     if (!empty($errors)) {
         record_action_attempt($pdo, 'register', $clientIp);
@@ -221,6 +224,13 @@ require_once __DIR__ . '/../includes/header.php';
                     <label for="regPassConfirm">Confirm Password</label>
                     <input type="password" id="regPassConfirm" name="confirm_password" class="form-control" minlength="8" required placeholder="Repeat password">
                 </div>
+            </div>
+
+            <div class="form-group" style="display:flex; align-items:flex-start; gap:0.5rem;">
+                <input type="checkbox" id="acceptTerms" name="accept_terms" value="1" required style="width:16px; height:16px; margin-top:3px; accent-color:var(--primary);">
+                <label for="acceptTerms" style="margin:0; font-weight:500; font-size:0.86rem; cursor:pointer;">
+                    I agree to MSU Plug&rsquo;s <a href="terms" target="_blank">Terms &amp; Conditions</a> and <a href="privacy" target="_blank">Privacy Policy</a>.
+                </label>
             </div>
 
             <button type="submit" class="btn btn-primary" style="width:100%;">Create Account</button>
