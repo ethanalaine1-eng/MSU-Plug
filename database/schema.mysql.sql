@@ -85,7 +85,7 @@ CREATE TABLE IF NOT EXISTS messages (
 CREATE TABLE IF NOT EXISTS reports (
     report_id INT AUTO_INCREMENT PRIMARY KEY,
     reporter_id INT NOT NULL,
-    product_id INT NOT NULL,
+    product_id INT NULL,
     reported_user_id INT NULL,
     inquiry_id INT NULL,
     reason VARCHAR(120) NOT NULL,
@@ -93,7 +93,7 @@ CREATE TABLE IF NOT EXISTS reports (
     status ENUM('pending', 'reviewed', 'resolved', 'dismissed') NOT NULL DEFAULT 'pending',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_reports_reporter FOREIGN KEY (reporter_id) REFERENCES users(user_id) ON DELETE CASCADE,
-    CONSTRAINT fk_reports_product FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE
+    CONSTRAINT fk_reports_product FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS orders (

@@ -638,6 +638,94 @@ function is_chat_blocked(PDO $pdo, int $viewerId, int $otherId): array
 }
 
 /**
+ * Blocks another user cleanly (prevents messaging, new orders, and hides their listings in Browse).
+ */
+function block_user_account(PDO $pdo, int $blockerId, int $blockedId, string $reason = 'Blocked by user', ?int $inquiryId = null): array
+{
+    if ($blockerId <= 0 || $blockedId <= 0 || $blockerId === $blockedId) {
+        return ['ok' => false, 'flash_type' => 'warning', 'message' => 'You cannot block your own account.'];
+    }
+
+    $chk = $pdo->prepare('SELECT COUNT(*) FROM user_blocks WHERE blocker_id = ? AND blocked_id = ?');
+    $chk->execute([$blockerId, $blockedId]);
+    if ((int)$chk->fetchColumn() === 0) {
+        $cleanReason = mb_substr(trim($reason), 0, 160);
+        $pdo->prepare('INSERT INTO user_blocks (blocker_id, blocked_id, inquiry_id, reason) VALUES (?, ?, ?, ?)')
+            ->execute([$blockerId, $blockedId, $inquiryId, $cleanReason !== '' ? $cleanReason : 'Blocked by user']);
+    }
+
+    return [
+        'ok'         => true,
+        'flash_type' => 'info',
+        'message'    => 'User blocked. Their listings are hidden from you and they can no longer order or message you (manage in Settings).',
+    ];
+}
+
+/**
+ * Removes an existing user block created by $blockerId.
+ */
+function unblock_user_account(PDO $pdo, int $blockerId, int $blockedId): void
+{
+    if ($blockerId > 0 && $blockedId > 0) {
+        $pdo->prepare('DELETE FROM user_blocks WHERE blocker_id = ? AND blocked_id = ?')
+            ->execute([$blockerId, $blockedId]);
+    }
+}
+
+/**
+ * Submits a safety report against a listing and/or user, optionally blocking that user at the same time.
+ */
+function submit_safety_report(
+    PDO $pdo,
+    int $reporterId,
+    string $reason,
+    string $details = '',
+    ?int $productId = null,
+    ?int $reportedUserId = null,
+    ?int $inquiryId = null,
+    bool $alsoBlock = false
+): array {
+    $reason = trim($reason);
+    $details = mb_substr(trim($details), 0, 1000);
+    if (mb_strlen($reason) < 3 || mb_strlen($reason) > 120) {
+        return ['ok' => false, 'flash_type' => 'error', 'message' => 'Please select a valid report reason.'];
+    }
+    if (($productId === null || $productId <= 0) && ($reportedUserId === null || $reportedUserId <= 0)) {
+        return ['ok' => false, 'flash_type' => 'error', 'message' => 'Missing listing or user target for report.'];
+    }
+    if ($reportedUserId !== null && $reportedUserId === $reporterId) {
+        return ['ok' => false, 'flash_type' => 'warning', 'message' => 'You cannot report your own account.'];
+    }
+
+    $pdo->prepare(
+        'INSERT INTO reports (reporter_id, product_id, reported_user_id, inquiry_id, reason, details, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?)'
+    )->execute([
+        $reporterId,
+        ($productId !== null && $productId > 0) ? $productId : null,
+        ($reportedUserId !== null && $reportedUserId > 0) ? $reportedUserId : null,
+        ($inquiryId !== null && $inquiryId > 0) ? $inquiryId : null,
+        $reason,
+        $details !== '' ? $details : null,
+        'pending',
+    ]);
+
+    $blockedNow = false;
+    if ($alsoBlock && $reportedUserId !== null && $reportedUserId > 0 && $reportedUserId !== $reporterId) {
+        block_user_account($pdo, $reporterId, $reportedUserId, $reason, $inquiryId);
+        $blockedNow = true;
+    }
+
+    return [
+        'ok'         => true,
+        'flash_type' => 'success',
+        'message'    => $blockedNow
+            ? 'Report submitted to moderators and user blocked.'
+            : 'Report submitted to MSU Plug moderators for review.',
+    ];
+}
+
+/**
  * Completes a paid meetup order and decrements product stock_qty automatically
  * (marks the listing 'sold' only once the last unit is sold).
  */

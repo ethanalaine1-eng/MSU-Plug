@@ -118,6 +118,15 @@ function get_db(): PDO
         if (!$pdo->query("SHOW COLUMNS FROM reports LIKE 'inquiry_id'")->fetch()) {
             $pdo->exec("ALTER TABLE reports ADD COLUMN inquiry_id INT NULL AFTER reported_user_id");
         }
+        $repProdCol = $pdo->query("SHOW COLUMNS FROM reports LIKE 'product_id'")->fetch();
+        if ($repProdCol && strtoupper((string)($repProdCol['Null'] ?? 'YES')) === 'NO') {
+            try {
+                $pdo->exec('ALTER TABLE reports DROP FOREIGN KEY fk_reports_product');
+            } catch (Throwable $e) {
+                // Ignore if FK name differs or does not exist
+            }
+            $pdo->exec('ALTER TABLE reports MODIFY COLUMN product_id INT NULL');
+        }
         $pdo->exec(
             "CREATE TABLE IF NOT EXISTS password_resets (
                 reset_id INT AUTO_INCREMENT PRIMARY KEY,
@@ -398,6 +407,35 @@ function get_db(): PDO
         if (!in_array('inquiry_id', $repColNames, true)) {
             $pdo->exec("ALTER TABLE reports ADD COLUMN inquiry_id INTEGER");
         }
+        $repProdNotNull = false;
+        foreach ($repCols as $rc) {
+            if (($rc['name'] ?? '') === 'product_id' && (int)($rc['notnull'] ?? 0) === 1) {
+                $repProdNotNull = true;
+                break;
+            }
+        }
+        if ($repProdNotNull) {
+            $pdo->exec('PRAGMA foreign_keys = OFF');
+            $pdo->exec(
+                "CREATE TABLE reports_new (
+                    report_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    reporter_id INTEGER NOT NULL,
+                    product_id INTEGER,
+                    reported_user_id INTEGER,
+                    inquiry_id INTEGER,
+                    reason TEXT NOT NULL,
+                    details TEXT,
+                    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'reviewed', 'resolved', 'dismissed')),
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (reporter_id) REFERENCES users(user_id) ON DELETE CASCADE,
+                    FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE SET NULL
+                )"
+            );
+            $pdo->exec('INSERT INTO reports_new (report_id, reporter_id, product_id, reported_user_id, inquiry_id, reason, details, status, created_at) SELECT report_id, reporter_id, product_id, reported_user_id, inquiry_id, reason, details, status, created_at FROM reports');
+            $pdo->exec('DROP TABLE reports');
+            $pdo->exec('ALTER TABLE reports_new RENAME TO reports');
+            $pdo->exec('PRAGMA foreign_keys = ON');
+        }
         $pdo->exec(
             "CREATE TABLE IF NOT EXISTS password_resets (
                 reset_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -502,7 +540,7 @@ function cleanup_orphaned_records(PDO $pdo): void
     $pdo->exec('DELETE FROM inquiries WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = inquiries.buyer_id) OR NOT EXISTS (SELECT 1 FROM products p WHERE p.product_id = inquiries.product_id)');
     $pdo->exec('DELETE FROM messages WHERE NOT EXISTS (SELECT 1 FROM inquiries i WHERE i.inquiry_id = messages.inquiry_id) OR NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = messages.sender_id) OR NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = messages.receiver_id)');
     $pdo->exec('DELETE FROM reviews WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.order_id = reviews.order_id) OR NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = reviews.reviewer_id) OR NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = reviews.seller_id)');
-    $pdo->exec('DELETE FROM reports WHERE NOT EXISTS (SELECT 1 FROM products p WHERE p.product_id = reports.product_id) OR NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = reports.reporter_id)');
+    $pdo->exec('DELETE FROM reports WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = reports.reporter_id) OR (product_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM products p WHERE p.product_id = reports.product_id))');
     $pdo->exec('DELETE FROM watchlist WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = watchlist.user_id) OR NOT EXISTS (SELECT 1 FROM products p WHERE p.product_id = watchlist.product_id)');
     $pdo->exec('DELETE FROM product_images WHERE NOT EXISTS (SELECT 1 FROM products p WHERE p.product_id = product_images.product_id)');
     $pdo->exec('DELETE FROM remember_tokens WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = remember_tokens.user_id)');

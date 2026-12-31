@@ -248,7 +248,7 @@ $reports = $pdo->query(
     "SELECT r.*, p.title AS product_title, p.status AS product_status, u.full_name AS reporter_name,
             ru.full_name AS reported_user_name, ru.role AS reported_user_role
      FROM reports r
-     JOIN products p ON r.product_id = p.product_id
+     LEFT JOIN products p ON r.product_id = p.product_id
      JOIN users u ON r.reporter_id = u.user_id
      LEFT JOIN users ru ON r.reported_user_id = ru.user_id
      ORDER BY CASE WHEN r.status = 'pending' THEN 0 ELSE 1 END, r.created_at DESC"
@@ -713,11 +713,15 @@ require_once __DIR__ . '/../includes/header.php';
                             <?php foreach ($reports as $rep): ?>
                                 <tr>
                                     <td>
-                                        <a href="product?id=<?= (int)$rep['product_id'] ?>" style="font-weight:600;"><?= e($rep['product_title']) ?></a>
-                                        <div class="text-muted" style="font-size:0.78rem;">Listing: <?= e($rep['product_status']) ?></div>
+                                        <?php if (!empty($rep['product_id']) && !empty($rep['product_title'])): ?>
+                                            <a href="product?id=<?= (int)$rep['product_id'] ?>" style="font-weight:600;"><?= e($rep['product_title']) ?></a>
+                                            <div class="text-muted" style="font-size:0.78rem;">Listing: <?= e((string)$rep['product_status']) ?></div>
+                                        <?php else: ?>
+                                            <span class="text-muted" style="font-weight:600;">Account Report</span>
+                                        <?php endif; ?>
                                         <?php if (!empty($rep['reported_user_id']) && !empty($rep['reported_user_name'])): ?>
                                             <div style="margin-top:0.2rem; font-size:0.78rem;">
-                                                <span class="badge badge-warning">Chat Report</span>
+                                                <span class="badge badge-warning"><?= !empty($rep['inquiry_id']) ? 'Chat Report' : 'User Report' ?></span>
                                                 User: <strong><?= e_pii($rep['reported_user_name']) ?></strong>
                                             </div>
                                         <?php endif; ?>
@@ -736,12 +740,14 @@ require_once __DIR__ . '/../includes/header.php';
                                             <input type="hidden" name="tab" value="reports">
                                             <input type="hidden" name="action" value="resolve_report">
                                             <input type="hidden" name="report_id" value="<?= (int)$rep['report_id'] ?>">
-                                            <input type="hidden" name="product_id" value="<?= (int)$rep['product_id'] ?>">
+                                            <input type="hidden" name="product_id" value="<?= (int)($rep['product_id'] ?? 0) ?>">
                                             <input type="hidden" name="reported_user_id" value="<?= (int)($rep['reported_user_id'] ?? 0) ?>">
                                             <button type="submit" name="status" value="resolved" class="btn btn-sm btn-primary">Mark Resolved</button>
                                             <button type="submit" name="status" value="dismissed" class="btn btn-sm btn-outline">Dismiss</button>
-                                            <button type="submit" name="status" value="resolved" data-set-field="remove_listing" data-set-value="1" class="btn btn-sm btn-danger">Remove Item</button>
-                                            <input type="hidden" name="remove_listing" value="">
+                                            <?php if (!empty($rep['product_id'])): ?>
+                                                <button type="submit" name="status" value="resolved" data-set-field="remove_listing" data-set-value="1" class="btn btn-sm btn-danger">Remove Item</button>
+                                                <input type="hidden" name="remove_listing" value="">
+                                            <?php endif; ?>
                                             <?php if (!empty($rep['reported_user_id']) && ($rep['reported_user_role'] ?? '') !== 'admin'): ?>
                                                 <button type="submit" name="status" value="resolved" data-set-field="suspend_user" data-set-value="1" class="btn btn-sm btn-danger">
                                                     <?= $isMainAdmin ? 'Suspend User' : 'Request User Ban' ?>

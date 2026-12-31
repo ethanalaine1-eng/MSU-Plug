@@ -10,6 +10,7 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/helpers.php';
 
 $pdo = get_db();
+$viewer = current_user();
 $sellerId = (int)($_GET['id'] ?? 0);
 
 $stmt = $pdo->prepare(
@@ -27,6 +28,48 @@ if (!$seller) {
     require_once __DIR__ . '/../includes/footer.php';
     exit;
 }
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    verify_csrf();
+    $actor = require_login();
+    $actorId = (int)$actor['user_id'];
+    $action = (string)($_POST['action'] ?? '');
+
+    if ($action === 'toggle_block') {
+        $blkState = is_chat_blocked($pdo, $actorId, $sellerId);
+        if ($blkState['by_me']) {
+            unblock_user_account($pdo, $actorId, $sellerId);
+            set_flash('success', 'Seller unblocked.');
+        } else {
+            $blkRes = block_user_account($pdo, $actorId, $sellerId, 'Blocked from seller storefront');
+            set_flash($blkRes['flash_type'], $blkRes['message']);
+        }
+        redirect_to('seller?id=' . $sellerId);
+    }
+
+    if ($action === 'report_seller') {
+        $firstProdStmt = $pdo->prepare("SELECT product_id FROM products WHERE seller_id = ? AND status != 'removed' ORDER BY product_id DESC LIMIT 1");
+        $firstProdStmt->execute([$sellerId]);
+        $refProdId = (int)($firstProdStmt->fetchColumn() ?: 0);
+
+        $repRes = submit_safety_report(
+            $pdo,
+            $actorId,
+            (string)($_POST['reason'] ?? ''),
+            (string)($_POST['details'] ?? ''),
+            $refProdId > 0 ? $refProdId : null,
+            $sellerId,
+            null,
+            !empty($_POST['also_block'])
+        );
+        set_flash($repRes['flash_type'], $repRes['message']);
+        redirect_to('seller?id=' . $sellerId);
+    }
+}
+
+$sellerBlockState = ($viewer && (int)$viewer['user_id'] !== $sellerId)
+    ? is_chat_blocked($pdo, (int)$viewer['user_id'], $sellerId)
+    : ['blocked' => false, 'by_me' => false, 'by_other' => false];
 
 $listStmt = $pdo->prepare(
     "SELECT p.*, c.category_name
@@ -85,9 +128,30 @@ require_once __DIR__ . '/../includes/header.php';
                     <p style="margin:0.55rem 0 0;"><?= e($seller['bio']) ?></p>
                 <?php endif; ?>
             </div>
-            <a href="./" class="btn btn-outline">&larr; Back to Marketplace</a>
+            <div style="display:flex; gap:0.45rem; flex-wrap:wrap; align-items:center;">
+                <?php if ($viewer && (int)$viewer['user_id'] !== $sellerId): ?>
+                    <form method="post" action="seller?id=<?= $sellerId ?>" style="margin:0;"
+                          <?= $sellerBlockState['by_me'] ? '' : 'data-confirm="Block this seller? Their listings will be hidden from you until you unblock them."' ?>>
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="action" value="toggle_block">
+                        <button type="submit" class="btn btn-sm btn-outline">
+                            <?= $sellerBlockState['by_me'] ? 'Unblock Seller' : 'Block Seller' ?>
+                        </button>
+                    </form>
+                    <button type="button" class="btn btn-sm btn-outline" data-open-modal="sellerReportModal" style="color:var(--danger); border-color:#fecaca;">
+                        Report Seller
+                    </button>
+                <?php endif; ?>
+                <a href="./" class="btn btn-sm btn-outline">&larr; Back to Marketplace</a>
+            </div>
         </div>
     </div>
+
+    <?php if ($sellerBlockState['by_me']): ?>
+        <div class="alert alert-warning mb-2">
+            <span>You have blocked this seller. Their listings are hidden in Browse and new orders/messages are disabled.</span>
+        </div>
+    <?php endif; ?>
 
     <?php if ((int)($seller['is_away'] ?? 0) === 1): ?>
         <div class="alert alert-warning mb-2">
@@ -142,5 +206,44 @@ require_once __DIR__ . '/../includes/header.php';
         <?php endif; ?>
     </section>
 </div>
+
+<?php if ($viewer && (int)$viewer['user_id'] !== $sellerId): ?>
+<div class="modal-backdrop" id="sellerReportModal" role="dialog" aria-modal="true" aria-labelledby="sellerReportTitle">
+    <div class="modal-card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h3 id="sellerReportTitle" style="margin:0;">Report <?= e($sellerName) ?></h3>
+            <button type="button" class="alert-close" data-close-modal>&times;</button>
+        </div>
+        <p class="text-muted" style="font-size:0.86rem;">Flag a seller to MSU Plug administrators for review.</p>
+        <form method="post" action="seller?id=<?= $sellerId ?>">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="report_seller">
+            <div class="form-group">
+                <label for="sellerReportReason">Reason</label>
+                <select id="sellerReportReason" name="reason" class="form-control" required>
+                    <option value="">Select a reason...</option>
+                    <option value="Suspected fraud or scam">Suspected fraud or scam</option>
+                    <option value="No-show at campus pickup">No-show at campus pickup</option>
+                    <option value="Harassment or abusive conduct">Harassment or abusive conduct</option>
+                    <option value="Counterfeit or misrepresented items">Counterfeit or misrepresented items</option>
+                    <option value="Other safety concern">Other safety concern</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="sellerReportDetails">Details</label>
+                <textarea id="sellerReportDetails" name="details" rows="3" class="form-control" placeholder="Describe what happened briefly..."></textarea>
+            </div>
+            <div class="form-group" style="display:flex; align-items:center; gap:0.5rem;">
+                <input type="checkbox" id="alsoBlockFromStorefront" name="also_block" value="1" style="width:16px; height:16px; accent-color:var(--primary);">
+                <label for="alsoBlockFromStorefront" style="margin:0; font-weight:500; cursor:pointer;">Also block this seller immediately</label>
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+                <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-danger">Submit Report</button>
+            </div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

@@ -685,5 +685,16 @@ assert_true(
     'Product Page: Removed Send Enquiry & Chat and Request Meetup buttons'
 );
 
+// Unified Report & Block Helpers Tests
+$repBlockRes = submit_safety_report($pdo, $mpAdminId, 'No-show at campus pickup', 'Did not show up at Student Center.', null, $secAdminId, null, true);
+$blkAfterRep = is_chat_blocked($pdo, $mpAdminId, $secAdminId);
+$accRepRow = $pdo->query("SELECT product_id, reported_user_id FROM reports WHERE reporter_id = {$mpAdminId} AND reported_user_id = {$secAdminId} ORDER BY report_id DESC LIMIT 1")->fetch();
+assert_true(
+    $repBlockRes['ok'] && $blkAfterRep['by_me'] && $accRepRow && $accRepRow['product_id'] === null && (int)$accRepRow['reported_user_id'] === $secAdminId,
+    'Safety: User-only report works without a listing and also-block blocks the user immediately'
+);
+unblock_user_account($pdo, $mpAdminId, $secAdminId);
+assert_true(!is_chat_blocked($pdo, $mpAdminId, $secAdminId)['blocked'], 'Safety: unblock_user_account clears user block cleanly');
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed > 0 ? 1 : 0);

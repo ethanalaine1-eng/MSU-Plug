@@ -10,6 +10,7 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/helpers.php';
 
 $pdo = get_db();
+$viewer = current_user();
 
 // Read filter parameters
 $q         = mb_substr(trim((string)($_GET['q'] ?? '')), 0, 100);
@@ -71,6 +72,14 @@ $orderBy = match ($sort) {
 };
 
 $whereSql = implode(' AND ', $where) . " AND u.status = 'active' AND COALESCE(u.is_away, 0) = 0";
+if ($viewer) {
+    $viewerId = (int)$viewer['user_id'];
+    $whereSql .= " AND NOT EXISTS (
+        SELECT 1 FROM user_blocks ub
+        WHERE (ub.blocker_id = {$viewerId} AND ub.blocked_id = u.user_id)
+           OR (ub.blocker_id = u.user_id AND ub.blocked_id = {$viewerId})
+    )";
+}
 $countStmt = $pdo->prepare(
     "SELECT COUNT(*) FROM products p
      JOIN categories c ON p.category_id = c.category_id

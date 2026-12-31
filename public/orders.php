@@ -73,6 +73,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect_to('orders');
     }
 
+    if ($action === 'report_order_user') {
+        if (!$isSeller && !$isBuyer && !$isAdmin) {
+            set_flash('error', 'Permission denied.');
+            redirect_to('orders');
+        }
+        $counterpartyId = $isBuyer ? (int)$order['seller_id'] : (int)$order['buyer_id'];
+        $repRes = submit_safety_report(
+            $pdo,
+            $userId,
+            (string)($_POST['reason'] ?? ''),
+            trim((string)($_POST['details'] ?? '')) . " (Order #{$orderId})",
+            (int)$order['product_id'],
+            $counterpartyId,
+            null,
+            !empty($_POST['also_block'])
+        );
+        set_flash($repRes['flash_type'], $repRes['message']);
+        redirect_to('orders');
+    }
+
+    if ($action === 'toggle_block_counterparty') {
+        if (!$isSeller && !$isBuyer) {
+            set_flash('error', 'Permission denied.');
+            redirect_to('orders');
+        }
+        $counterpartyId = $isBuyer ? (int)$order['seller_id'] : (int)$order['buyer_id'];
+        $blkState = is_chat_blocked($pdo, $userId, $counterpartyId);
+        if ($blkState['by_me']) {
+            unblock_user_account($pdo, $userId, $counterpartyId);
+            set_flash('success', 'User unblocked.');
+        } else {
+            $blkRes = block_user_account($pdo, $userId, $counterpartyId, "Blocked from Order #{$orderId}");
+            set_flash($blkRes['flash_type'], $blkRes['message']);
+        }
+        redirect_to('orders');
+    }
+
     if (!$isSeller && !$isBuyer && !$isAdmin) {
         set_flash('error', 'Permission denied.');
         redirect_to('orders');
@@ -332,13 +369,69 @@ require_once __DIR__ . '/../includes/header.php';
                                     </div>
                                 </td>
                                 <td>
-                                    <?php $paySt = $ord['payment_status'] ?? 'unpaid'; ?>
-                                    <?php $payMethod = $ord['payment_method'] ?? 'unpaid'; ?>
-                                    <strong><?= $iAmSeller ? 'Buyer: ' . e_pii($ord['buyer_name']) : 'Seller: ' . e_pii($ord['seller_name']) ?></strong>
+                                    <?php
+                                    $paySt = $ord['payment_status'] ?? 'unpaid';
+                                    $payMethod = $ord['payment_method'] ?? 'unpaid';
+                                    $counterpartyId = $iAmSeller ? (int)$ord['buyer_id'] : (int)$ord['seller_id'];
+                                    $cpName = $iAmSeller ? e_pii($ord['buyer_name']) : e_pii($ord['seller_name']);
+                                    $cpBlock = is_chat_blocked($pdo, $userId, $counterpartyId);
+                                    ?>
+                                    <strong><?= $iAmSeller ? 'Buyer: ' . $cpName : 'Seller: ' . $cpName ?></strong>
                                     <?php if ($paySt === 'paid'): ?>
                                         <div class="text-muted" style="font-size:0.78rem;"><?= $iAmSeller ? e_pii($ord['buyer_phone']) : e_pii($ord['seller_phone']) ?></div>
                                     <?php else: ?>
                                         <div class="text-muted" style="font-size:0.76rem;">Phone hidden until paid</div>
+                                    <?php endif; ?>
+                                    <?php if ($counterpartyId !== $userId): ?>
+                                        <div style="display:flex; gap:0.45rem; flex-wrap:wrap; margin-top:0.3rem;">
+                                            <button type="button" class="btn btn-sm btn-outline" style="padding:0.15rem 0.45rem; font-size:0.72rem; color:var(--danger); border-color:#fecaca;" data-open-modal="orderReportModal<?= (int)$ord['order_id'] ?>">
+                                                Report
+                                            </button>
+                                            <form method="post" action="orders" style="margin:0;">
+                                                <?= csrf_field() ?>
+                                                <input type="hidden" name="action" value="toggle_block_counterparty">
+                                                <input type="hidden" name="order_id" value="<?= (int)$ord['order_id'] ?>">
+                                                <button type="submit" class="btn btn-sm btn-outline" style="padding:0.15rem 0.45rem; font-size:0.72rem;">
+                                                    <?= $cpBlock['by_me'] ? 'Unblock' : 'Block' ?>
+                                                </button>
+                                            </form>
+                                        </div>
+                                        <div class="modal-backdrop" id="orderReportModal<?= (int)$ord['order_id'] ?>" role="dialog" aria-modal="true">
+                                            <div class="modal-card">
+                                                <div style="display:flex; justify-content:space-between; align-items:center;">
+                                                    <h3 style="margin:0;">Report <?= $cpName ?></h3>
+                                                    <button type="button" class="alert-close" data-close-modal>&times;</button>
+                                                </div>
+                                                <p class="text-muted" style="font-size:0.85rem;">Order #<?= (int)$ord['order_id'] ?> &bull; <?= e($ord['product_title']) ?></p>
+                                                <form method="post" action="orders">
+                                                    <?= csrf_field() ?>
+                                                    <input type="hidden" name="action" value="report_order_user">
+                                                    <input type="hidden" name="order_id" value="<?= (int)$ord['order_id'] ?>">
+                                                    <div class="form-group">
+                                                        <label>Reason</label>
+                                                        <select name="reason" class="form-control" required>
+                                                            <option value="No-show at campus pickup">No-show at campus pickup</option>
+                                                            <option value="Suspected fraud or scam">Suspected fraud or scam</option>
+                                                            <option value="Faulty or counterfeit item">Faulty or counterfeit item</option>
+                                                            <option value="Harassment or abusive conduct">Harassment or abusive conduct</option>
+                                                            <option value="Refused eligible 48h return">Refused eligible 48h return</option>
+                                                        </select>
+                                                    </div>
+                                                    <div class="form-group">
+                                                        <label>Details</label>
+                                                        <textarea name="details" rows="3" class="form-control" placeholder="Describe what happened..."></textarea>
+                                                    </div>
+                                                    <div class="form-group" style="display:flex; align-items:center; gap:0.5rem;">
+                                                        <input type="checkbox" id="alsoBlockOrder<?= (int)$ord['order_id'] ?>" name="also_block" value="1" style="width:16px; height:16px; accent-color:var(--primary);">
+                                                        <label for="alsoBlockOrder<?= (int)$ord['order_id'] ?>" style="margin:0; font-weight:500; cursor:pointer;">Also block this user</label>
+                                                    </div>
+                                                    <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+                                                        <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
+                                                        <button type="submit" class="btn btn-danger">Submit Report</button>
+                                                    </div>
+                                                </form>
+                                            </div>
+                                        </div>
                                     <?php endif; ?>
                                 </td>
                                 <td><?= e($ord['meetup_location']) ?></td>

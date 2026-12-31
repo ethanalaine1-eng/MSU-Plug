@@ -94,15 +94,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $activeThread) {
         $otherId = ((int)$activeThread['buyer_id'] === $userId)
             ? (int)$activeThread['seller_id']
             : (int)$activeThread['buyer_id'];
-        if ($otherId > 0 && $otherId !== $userId) {
-            $chk = $pdo->prepare('SELECT COUNT(*) FROM user_blocks WHERE blocker_id = ? AND blocked_id = ?');
-            $chk->execute([$userId, $otherId]);
-            if ((int)$chk->fetchColumn() === 0) {
-                $pdo->prepare('INSERT INTO user_blocks (blocker_id, blocked_id, inquiry_id, reason) VALUES (?, ?, ?, ?)')
-                    ->execute([$userId, $otherId, $activeInquiryId, 'Blocked from chat']);
-            }
-            set_flash('info', 'Messaging with this user is now blocked.');
-        }
+        $blkRes = block_user_account($pdo, $userId, $otherId, 'Blocked from chat', $activeInquiryId);
+        set_flash($blkRes['flash_type'], $blkRes['message']);
         redirect_to('messages?inquiry=' . $activeInquiryId);
     }
 
@@ -110,7 +103,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $activeThread) {
         $otherId = ((int)$activeThread['buyer_id'] === $userId)
             ? (int)$activeThread['seller_id']
             : (int)$activeThread['buyer_id'];
-        $pdo->prepare('DELETE FROM user_blocks WHERE blocker_id = ? AND blocked_id = ?')->execute([$userId, $otherId]);
+        unblock_user_account($pdo, $userId, $otherId);
         set_flash('success', 'User unblocked. You can message each other again.');
         redirect_to('messages?inquiry=' . $activeInquiryId);
     }
@@ -119,34 +112,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $activeThread) {
         $otherId = ((int)$activeThread['buyer_id'] === $userId)
             ? (int)$activeThread['seller_id']
             : (int)$activeThread['buyer_id'];
-        $reason = trim((string)($_POST['reason'] ?? ''));
-        $details = mb_substr(trim((string)($_POST['details'] ?? '')), 0, 600);
-        if (mb_strlen($reason) < 3 || mb_strlen($reason) > 120) {
-            set_flash('error', 'Please choose a valid report reason.');
-            redirect_to('messages?inquiry=' . $activeInquiryId);
-        }
-        $pdo->prepare(
-            'INSERT INTO reports (reporter_id, product_id, reported_user_id, inquiry_id, reason, details, status)
-             VALUES (?, ?, ?, ?, ?, ?, ?)'
-        )->execute([
+        $repRes = submit_safety_report(
+            $pdo,
             $userId,
+            (string)($_POST['reason'] ?? ''),
+            (string)($_POST['details'] ?? ''),
             (int)$activeThread['product_id'],
             $otherId,
             $activeInquiryId,
-            $reason,
-            $details !== '' ? $details : null,
-            'pending',
-        ]);
-
-        if (!empty($_POST['also_block']) && $otherId > 0 && $otherId !== $userId) {
-            $chk = $pdo->prepare('SELECT COUNT(*) FROM user_blocks WHERE blocker_id = ? AND blocked_id = ?');
-            $chk->execute([$userId, $otherId]);
-            if ((int)$chk->fetchColumn() === 0) {
-                $pdo->prepare('INSERT INTO user_blocks (blocker_id, blocked_id, inquiry_id, reason) VALUES (?, ?, ?, ?)')
-                    ->execute([$userId, $otherId, $activeInquiryId, mb_substr($reason, 0, 160)]);
-            }
-        }
-        set_flash('success', 'Chat report submitted to MSU Plug moderators.');
+            !empty($_POST['also_block'])
+        );
+        set_flash($repRes['flash_type'], $repRes['message']);
         redirect_to('messages?inquiry=' . $activeInquiryId);
     }
 }

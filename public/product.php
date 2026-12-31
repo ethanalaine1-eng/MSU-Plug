@@ -42,18 +42,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'report_listing') {
         $reporter = require_login();
-        $reason = trim((string)($_POST['reason'] ?? ''));
-        $details = mb_substr(trim((string)($_POST['details'] ?? '')), 0, 1000);
+        $repRes = submit_safety_report(
+            $pdo,
+            (int)$reporter['user_id'],
+            (string)($_POST['reason'] ?? ''),
+            (string)($_POST['details'] ?? ''),
+            $productId,
+            (int)$product['seller_id'],
+            null,
+            !empty($_POST['also_block'])
+        );
+        set_flash($repRes['flash_type'], $repRes['message']);
+        redirect_to('product?id=' . $productId);
+    }
 
-        if ($reason === '' || mb_strlen($reason) > 120) {
-            set_flash('error', 'Please select a valid reason for reporting this listing.');
-            redirect_to('product?id=' . $productId);
+    if ($action === 'toggle_block_seller') {
+        $actor = require_login();
+        $actorId = (int)$actor['user_id'];
+        $targetSellerId = (int)$product['seller_id'];
+        $blkState = is_chat_blocked($pdo, $actorId, $targetSellerId);
+        if ($blkState['by_me']) {
+            unblock_user_account($pdo, $actorId, $targetSellerId);
+            set_flash('success', 'Seller unblocked. You can order their listings again.');
+        } else {
+            $blkRes = block_user_account($pdo, $actorId, $targetSellerId, 'Blocked from listing #' . $productId);
+            set_flash($blkRes['flash_type'], $blkRes['message']);
         }
-
-        $repStmt = $pdo->prepare('INSERT INTO reports (reporter_id, product_id, reason, details, status) VALUES (?, ?, ?, ?, ?)');
-        $repStmt->execute([(int)$reporter['user_id'], $productId, $reason, $details, 'pending']);
-
-        set_flash('success', 'Thank you. Your report has been submitted for administrator review.');
         redirect_to('product?id=' . $productId);
     }
 
@@ -61,6 +75,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $buyer = require_login();
         if ((int)$buyer['user_id'] === (int)$product['seller_id']) {
             set_flash('warning', 'You cannot place an order on your own listing.');
+            redirect_to('product?id=' . $productId);
+        }
+        $blockCheck = is_chat_blocked($pdo, (int)$buyer['user_id'], (int)$product['seller_id']);
+        if ($blockCheck['blocked']) {
+            set_flash('error', $blockCheck['by_me']
+                ? 'You blocked this seller. Unblock them to place an order.'
+                : 'You cannot place an order with this seller because one of you blocked the other.');
             redirect_to('product?id=' . $productId);
         }
         if ((int)($product['seller_away'] ?? 0) === 1) {
@@ -308,6 +329,7 @@ require_once __DIR__ . '/../includes/header.php';
                     </div>
                 </div>
 
+                <?php $sellerBlockState = ($user && (int)$user['user_id'] !== (int)$product['seller_id']) ? is_chat_blocked($pdo, (int)$user['user_id'], (int)$product['seller_id']) : ['blocked' => false, 'by_me' => false, 'by_other' => false]; ?>
                 <?php if ($user && (int)$user['user_id'] === (int)$product['seller_id']): ?>
                     <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
                         <a href="listing_form?id=<?= (int)$product['product_id'] ?>" class="btn btn-primary" style="flex:1;">Edit My Listing</a>
@@ -327,6 +349,10 @@ require_once __DIR__ . '/../includes/header.php';
                     </div>
                 <?php elseif ($product['status'] === 'sold'): ?>
                     <div class="alert alert-info">This item has already been marked as <strong>Sold</strong>.</div>
+                <?php elseif ($sellerBlockState['blocked']): ?>
+                    <div class="alert alert-warning">
+                        <span><?= $sellerBlockState['by_me'] ? 'You blocked this seller. Unblock them below if you want to buy from them again.' : 'Ordering from this seller is unavailable.' ?></span>
+                    </div>
                 <?php elseif ((int)($product['seller_away'] ?? 0) === 1): ?>
                     <div class="alert alert-warning">
                         <span><strong>Seller Away:</strong> This seller has temporarily paused new orders. Check back soon.</span>
@@ -405,9 +431,20 @@ require_once __DIR__ . '/../includes/header.php';
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
                     <a href="seller?id=<?= (int)$product['seller_user_id'] ?>" class="btn btn-sm btn-outline">View Seller Storefront</a>
                     <?php if ($user && (int)$user['user_id'] !== (int)$product['seller_id']): ?>
-                        <button type="button" class="btn btn-sm btn-outline" data-open-modal="reportModal" style="color:var(--danger); border-color:#fecaca;">
-                            Report Listing
-                        </button>
+                        <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+                            <form method="post" action="product?id=<?= (int)$product['product_id'] ?>" style="margin:0;"
+                                  <?= $sellerBlockState['by_me'] ? '' : 'data-confirm="Block this seller? Their listings will be hidden from you until you unblock them."' ?>>
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="action" value="toggle_block_seller">
+                                <input type="hidden" name="product_id" value="<?= (int)$product['product_id'] ?>">
+                                <button type="submit" class="btn btn-sm btn-outline">
+                                    <?= $sellerBlockState['by_me'] ? 'Unblock Seller' : 'Block Seller' ?>
+                                </button>
+                            </form>
+                            <button type="button" class="btn btn-sm btn-outline" data-open-modal="reportModal" style="color:var(--danger); border-color:#fecaca;">
+                                Report
+                            </button>
+                        </div>
                     <?php endif; ?>
                 </div>
             </div>
@@ -475,7 +512,7 @@ require_once __DIR__ . '/../includes/header.php';
 <div class="modal-backdrop" id="reportModal" role="dialog" aria-modal="true" aria-labelledby="reportTitle">
     <div class="modal-card">
         <div style="display:flex; justify-content:space-between; align-items:center;">
-            <h3 id="reportTitle" style="margin:0;">Report Suspicious Listing</h3>
+            <h3 id="reportTitle" style="margin:0;">Report Listing or Seller</h3>
             <button type="button" class="alert-close" data-close-modal>&times;</button>
         </div>
         <p class="text-muted" style="font-size:0.86rem;">Reports are reviewed by MSU Plug administrators to protect the campus community.</p>
@@ -490,6 +527,7 @@ require_once __DIR__ . '/../includes/header.php';
                     <option value="Suspected fraud or scam">Suspected fraud or scam</option>
                     <option value="Misleading description or price">Misleading description or price</option>
                     <option value="Prohibited or unsafe item">Prohibited or unsafe item</option>
+                    <option value="Abusive or suspicious seller">Abusive or suspicious seller</option>
                     <option value="Item already sold / duplicate post">Item already sold / duplicate post</option>
                     <option value="Verify safety check">Other / Safety verification</option>
                 </select>
@@ -497,6 +535,10 @@ require_once __DIR__ . '/../includes/header.php';
             <div class="form-group">
                 <label for="reportDetails">Additional Details</label>
                 <textarea id="reportDetails" name="details" rows="3" class="form-control" placeholder="Provide brief context for the moderator..."></textarea>
+            </div>
+            <div class="form-group" style="display:flex; align-items:center; gap:0.5rem;">
+                <input type="checkbox" id="alsoBlockSellerProduct" name="also_block" value="1" style="width:16px; height:16px; accent-color:var(--primary);">
+                <label for="alsoBlockSellerProduct" style="margin:0; font-weight:500; cursor:pointer;">Also block this seller immediately</label>
             </div>
             <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
                 <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
