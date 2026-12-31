@@ -620,5 +620,36 @@ $unpaidAfterSync = (float)$pdo->query("SELECT agreed_price FROM orders WHERE ord
 $paidAfterSync = (float)$pdo->query("SELECT agreed_price FROM orders WHERE order_id = {$paidOrdId}")->fetchColumn();
 assert_true($unpaidAfterSync === 150.0 && $paidAfterSync === 200.0, 'Orders: Listing price update syncs unpaid orders while keeping paid order price locked');
 
+// Settings Page Capabilities: OTP Email Change, Notification Prefs, Away Mode & Session Revocation
+$chgReq = create_and_send_email_change_otp($pdo, $secAdminId, 'updated.seller@maseno.ac.ke', 'Secondary Admin');
+assert_true($chgReq['ok'] && preg_match('/^\d{6}$/', (string)($chgReq['sim_code'] ?? '')) === 1, 'Settings: Generates 6-digit OTP for new email verification');
+
+$wrongChg = verify_and_apply_email_change($pdo, $secAdminId, '000000');
+$goodChg = verify_and_apply_email_change($pdo, $secAdminId, (string)$chgReq['sim_code']);
+$updatedUserRow = $pdo->query("SELECT email, email_hash FROM users WHERE user_id = {$secAdminId}")->fetch();
+assert_true(
+    !$wrongChg['ok'] && $goodChg['ok']
+    && pii_decrypt((string)$updatedUserRow['email']) === 'updated.seller@maseno.ac.ke'
+    && $updatedUserRow['email_hash'] === hash_identifier('updated.seller@maseno.ac.ke'),
+    'Settings: OTP email change rejects wrong code and updates encrypted email + email_hash on valid code'
+);
+
+$pdo->prepare('UPDATE users SET is_away = 1, notify_toasts = 0, notify_push = 0 WHERE user_id = ?')->execute([$secAdminId]);
+$awayVisibleCount = (int)$pdo->query("SELECT COUNT(*) FROM products p JOIN users u ON p.seller_id = u.user_id WHERE p.product_id = {$syncProdId} AND u.status = 'active' AND COALESCE(u.is_away, 0) = 0")->fetchColumn();
+$prefsRow = $pdo->query("SELECT is_away, notify_toasts, notify_push FROM users WHERE user_id = {$secAdminId}")->fetch();
+assert_true(
+    $awayVisibleCount === 0
+    && (int)$prefsRow['is_away'] === 1
+    && (int)$prefsRow['notify_toasts'] === 0
+    && (int)$prefsRow['notify_push'] === 0,
+    'Settings: Away Mode hides seller listings from Browse and alert preferences persist'
+);
+
+issue_remember_token($pdo, $secAdminId);
+$tokensBefore = (int)$pdo->query("SELECT COUNT(*) FROM remember_tokens WHERE user_id = {$secAdminId}")->fetchColumn();
+revoke_all_user_remember_tokens($pdo, $secAdminId);
+$tokensAfter = (int)$pdo->query("SELECT COUNT(*) FROM remember_tokens WHERE user_id = {$secAdminId}")->fetchColumn();
+assert_true($tokensBefore >= 1 && $tokensAfter === 0, 'Settings: Log out all devices revokes every remember token for the user');
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed > 0 ? 1 : 0);

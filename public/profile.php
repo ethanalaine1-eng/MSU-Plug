@@ -145,7 +145,10 @@ require_once __DIR__ . '/../includes/header.php';
                 Manage your Maseno campus profile, seller permissions, and account password.
             </p>
         </div>
-        <a href="./" class="btn btn-outline">&larr; Back to Marketplace</a>
+        <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+            <a href="settings" class="btn btn-outline">Account Settings</a>
+            <a href="./" class="btn btn-outline">&larr; Back to Marketplace</a>
+        </div>
     </div>
 
     <?php if ($wantUpgrade): ?>

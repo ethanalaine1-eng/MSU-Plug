@@ -13,7 +13,7 @@ $pdo = get_db();
 $sellerId = (int)($_GET['id'] ?? 0);
 
 $stmt = $pdo->prepare(
-    "SELECT user_id, full_name, campus_location, bio, is_verified, role, status, created_at
+    "SELECT user_id, full_name, campus_location, bio, is_verified, is_away, role, status, created_at
      FROM users WHERE user_id = ? AND status = 'active' LIMIT 1"
 );
 $stmt->execute([$sellerId]);
@@ -69,6 +69,9 @@ require_once __DIR__ . '/../includes/header.php';
                     <?php if ((int)$seller['is_verified'] === 1): ?>
                         <span class="verified-badge">&#10003; Verified Campus Seller</span>
                     <?php endif; ?>
+                    <?php if ((int)($seller['is_away'] ?? 0) === 1): ?>
+                        <span class="badge badge-warning">Away / Shop Paused</span>
+                    <?php endif; ?>
                     <?php if ($avgRating !== null): ?>
                         <span class="badge badge-warning">&#9733; <?= number_format($avgRating, 1) ?> (<?= $reviewCount ?> review<?= $reviewCount === 1 ? '' : 's' ?>)</span>
                     <?php endif; ?>
@@ -86,7 +89,11 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
     </div>
 
-    <?php if (empty($listings)): ?>
+    <?php if ((int)($seller['is_away'] ?? 0) === 1): ?>
+        <div class="alert alert-warning mb-2">
+            <span>This seller currently has <strong>Away Mode</strong> enabled. Listings are paused until they return.</span>
+        </div>
+    <?php elseif (empty($listings)): ?>
         <div class="empty-state">
             <h3>No active listings yet</h3>
             <p>This seller has not posted any active items right now.</p>

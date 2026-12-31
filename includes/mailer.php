@@ -230,6 +230,11 @@ function hash_password_reset_code(int $userId, string $code): string
     return hash_hmac('sha256', 'reset|' . $userId . '|' . trim($code), get_app_key());
 }
 
+function hash_email_change_code(int $userId, string $newEmailHash, string $code): string
+{
+    return hash_hmac('sha256', 'chg|' . $userId . '|' . $newEmailHash . '|' . trim($code), get_app_key());
+}
+
 /**
  * Generates and emails a 6-digit OTP code for either email verification or password reset.
  */
@@ -410,4 +415,113 @@ function verify_and_consume_password_reset(PDO $pdo, int $userId, string $rawCod
     }
 
     return ['ok' => true];
+}
+
+/**
+ * Generates and sends a 6-digit OTP to a user's proposed new email address.
+ */
+function create_and_send_email_change_otp(PDO $pdo, int $userId, string $newEmail, string $fullName): array
+{
+    $cleanEmail = strtolower(trim($newEmail));
+    if (!filter_var($cleanEmail, FILTER_VALIDATE_EMAIL) || mb_strlen($cleanEmail) > 160) {
+        return ['ok' => false, 'error' => 'Please enter a valid new email address.'];
+    }
+
+    $newHash = hash_identifier($cleanEmail);
+    $dupStmt = $pdo->prepare('SELECT COUNT(*) FROM users WHERE email_hash = ? AND user_id != ?');
+    $dupStmt->execute([$newHash, $userId]);
+    if ((int)$dupStmt->fetchColumn() > 0) {
+        return ['ok' => false, 'error' => 'That email address is already registered to another account.'];
+    }
+
+    $code = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+    $codeHash = hash_email_change_code($userId, $newHash, $code);
+    $expiresAt = gmdate('Y-m-d H:i:s', time() + (EMAIL_VERIFY_TTL_MINUTES * 60));
+
+    $pdo->prepare('DELETE FROM email_change_requests WHERE user_id = ?')->execute([$userId]);
+    $pdo->prepare(
+        'INSERT INTO email_change_requests (user_id, new_email, new_email_hash, code_hash, attempts, expires_at) VALUES (?, ?, ?, ?, 0, ?)'
+    )->execute([$userId, pii_encrypt($cleanEmail), $newHash, $codeHash, $expiresAt]);
+
+    $subject = 'Your MSU Plug email change code: ' . $code;
+    $textBody = "Hi {$fullName},\n\n"
+        . "Use this 6-digit code to confirm switching your MSU Plug login email to {$cleanEmail}:\n\n"
+        . "    {$code}\n\n"
+        . 'This code expires in ' . EMAIL_VERIFY_TTL_MINUTES . " minutes.\n"
+        . "If you didn't request this change, ignore this email.\n";
+    $htmlBody = '<div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:20px;border:1px solid #e6e3da;border-radius:12px;">'
+        . '<h2 style="color:#164433;margin-top:0;">Confirm your new MSU Plug email</h2>'
+        . '<p>Hi ' . htmlspecialchars($fullName, ENT_QUOTES, 'UTF-8') . ',</p>'
+        . '<p>Enter this 6-digit code in Settings to update your login email to <strong>' . htmlspecialchars($cleanEmail, ENT_QUOTES, 'UTF-8') . '</strong>:</p>'
+        . '<p style="font-size:28px;font-weight:700;letter-spacing:6px;color:#164433;background:#ebf3ef;padding:12px 18px;border-radius:10px;text-align:center;">' . $code . '</p>'
+        . '<p style="color:#5d6661;font-size:13px;">This code expires in ' . EMAIL_VERIFY_TTL_MINUTES . ' minutes.</p>'
+        . '</div>';
+
+    $sendRes = send_app_email($cleanEmail, $fullName, $subject, $textBody, $htmlBody);
+    if (!$sendRes['ok']) {
+        return ['ok' => false, 'error' => $sendRes['error'] ?? 'Could not send verification email.'];
+    }
+
+    return [
+        'ok'       => true,
+        'mode'     => strtolower((string)MAIL_MODE),
+        'sim_code' => strtolower((string)MAIL_MODE) === 'simulation' ? $code : null,
+    ];
+}
+
+/**
+ * Verifies the 6-digit email-change OTP and updates the user's encrypted email & lookup hash.
+ */
+function verify_and_apply_email_change(PDO $pdo, int $userId, string $rawCode): array
+{
+    $code = preg_replace('/\D+/', '', $rawCode) ?? '';
+    if (!preg_match('/^\d{6}$/', $code)) {
+        return ['ok' => false, 'error' => 'Please enter the 6-digit code sent to your new email.'];
+    }
+
+    $stmt = $pdo->prepare('SELECT * FROM email_change_requests WHERE user_id = ? LIMIT 1');
+    $stmt->execute([$userId]);
+    $row = $stmt->fetch();
+    if (!$row) {
+        return ['ok' => false, 'error' => 'No pending email change request found.'];
+    }
+
+    $expiresTs = strtotime((string)$row['expires_at'] . ' UTC');
+    if ($expiresTs === false || $expiresTs <= time()) {
+        $pdo->prepare('DELETE FROM email_change_requests WHERE change_id = ?')->execute([(int)$row['change_id']]);
+        return ['ok' => false, 'error' => 'That verification code has expired. Request a new code.'];
+    }
+
+    if ((int)$row['attempts'] >= EMAIL_VERIFY_MAX_ATTEMPTS) {
+        return ['ok' => false, 'error' => 'Too many incorrect attempts. Cancel and request a new code.'];
+    }
+
+    if (!hash_equals((string)$row['code_hash'], hash_email_change_code($userId, (string)$row['new_email_hash'], $code))) {
+        $pdo->prepare('UPDATE email_change_requests SET attempts = attempts + 1 WHERE change_id = ?')
+            ->execute([(int)$row['change_id']]);
+        $remaining = max(0, EMAIL_VERIFY_MAX_ATTEMPTS - ((int)$row['attempts'] + 1));
+        return ['ok' => false, 'error' => "Incorrect code. {$remaining} attempt(s) left."];
+    }
+
+    $dupStmt = $pdo->prepare('SELECT COUNT(*) FROM users WHERE email_hash = ? AND user_id != ?');
+    $dupStmt->execute([(string)$row['new_email_hash'], $userId]);
+    if ((int)$dupStmt->fetchColumn() > 0) {
+        $pdo->prepare('DELETE FROM email_change_requests WHERE change_id = ?')->execute([(int)$row['change_id']]);
+        return ['ok' => false, 'error' => 'That email address was already claimed by another account.'];
+    }
+
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare('UPDATE users SET email = ?, email_hash = ?, email_verified = 1 WHERE user_id = ?')
+            ->execute([(string)$row['new_email'], (string)$row['new_email_hash'], $userId]);
+        $pdo->prepare('DELETE FROM email_change_requests WHERE user_id = ?')->execute([$userId]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        return ['ok' => false, 'error' => 'Could not update your email address. Please try again.'];
+    }
+
+    return ['ok' => true, 'new_email' => pii_decrypt((string)$row['new_email'])];
 }

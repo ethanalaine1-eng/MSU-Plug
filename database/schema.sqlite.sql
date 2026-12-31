@@ -19,6 +19,9 @@ CREATE TABLE IF NOT EXISTS users (
     is_verified INTEGER NOT NULL DEFAULT 0,
     email_verified INTEGER NOT NULL DEFAULT 0,
     is_primary_admin INTEGER NOT NULL DEFAULT 0,
+    is_away INTEGER NOT NULL DEFAULT 0,
+    notify_toasts INTEGER NOT NULL DEFAULT 1,
+    notify_push INTEGER NOT NULL DEFAULT 1,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -235,6 +238,18 @@ CREATE TABLE IF NOT EXISTS admin_action_requests (
     reviewed_at DATETIME,
     FOREIGN KEY (target_user_id) REFERENCES users(user_id) ON DELETE CASCADE,
     FOREIGN KEY (requested_by) REFERENCES users(user_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS email_change_requests (
+    change_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL UNIQUE,
+    new_email TEXT NOT NULL,
+    new_email_hash TEXT NOT NULL,
+    code_hash TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    expires_at DATETIME NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 );
 
 CREATE INDEX IF NOT EXISTS idx_products_status ON products(status);

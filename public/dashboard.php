@@ -100,9 +100,16 @@ require_once __DIR__ . '/../includes/header.php';
         <div style="display:flex; gap:0.6rem; flex-wrap:wrap;">
             <a href="orders" class="btn btn-outline">Orders &amp; M-Pesa</a>
             <a href="messages" class="btn btn-outline">Enquiries Inbox</a>
+            <a href="settings" class="btn btn-outline">Settings</a>
             <a href="listing_form" class="btn btn-accent">+ Sell an Item</a>
         </div>
     </div>
+
+    <?php if ((int)($user['is_away'] ?? 0) === 1): ?>
+        <div class="alert alert-warning mb-2">
+            <span><strong>Seller Away Mode is ON:</strong> Your listings are temporarily hidden from buyers and new orders are paused. <a href="settings" style="font-weight:700;">Turn off in Settings &rarr;</a></span>
+        </div>
+    <?php endif; ?>
 
     <div class="stats-grid">
         <div class="stat-card">

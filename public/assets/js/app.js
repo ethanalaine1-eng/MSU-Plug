@@ -928,9 +928,12 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    const allowToastNotifs = () => document.body.dataset.notifyToasts !== '0';
+    const allowPushNotifs = () => document.body.dataset.notifyPush !== '0';
+
     if (enableBrowserNotifsBtn && 'Notification' in window) {
         const syncNotifPermBtn = () => {
-            enableBrowserNotifsBtn.hidden = Notification.permission !== 'default';
+            enableBrowserNotifsBtn.hidden = !allowPushNotifs() || Notification.permission !== 'default';
         };
         syncNotifPermBtn();
         enableBrowserNotifsBtn.addEventListener('click', async () => {
@@ -944,7 +947,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const showToastNotification = (item) => {
-        if (!notifToastStack) return;
+        if (!notifToastStack || !allowToastNotifs()) return;
         const a = document.createElement('a');
         a.className = 'notif-toast';
         a.href = item.url || 'orders';
@@ -959,7 +962,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     const showNativeBrowserNotif = async (item) => {
-        if (!('Notification' in window) || Notification.permission !== 'granted') return;
+        if (!allowPushNotifs() || !('Notification' in window) || Notification.permission !== 'granted') return;
         try {
             if ('serviceWorker' in navigator) {
                 const reg = await navigator.serviceWorker.getRegistration();

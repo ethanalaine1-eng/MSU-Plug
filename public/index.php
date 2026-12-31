@@ -70,7 +70,7 @@ $orderBy = match ($sort) {
     default      => 'COALESCE(p.bumped_at, p.created_at) DESC, p.product_id DESC',
 };
 
-$whereSql = implode(' AND ', $where) . " AND u.status = 'active'";
+$whereSql = implode(' AND ', $where) . " AND u.status = 'active' AND COALESCE(u.is_away, 0) = 0";
 $countStmt = $pdo->prepare(
     "SELECT COUNT(*) FROM products p
      JOIN categories c ON p.category_id = c.category_id
@@ -98,17 +98,22 @@ $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $products = $stmt->fetchAll();
 
-// Categories with live item counts
+// Categories with live item counts (excluding paused/away sellers)
 $categories = $pdo->query(
     "SELECT c.category_id, c.category_name, c.icon,
-            COUNT(p.product_id) AS item_count
+            COUNT(CASE WHEN p.status IN ('available', 'reserved') AND u.status = 'active' AND COALESCE(u.is_away, 0) = 0 THEN p.product_id END) AS item_count
      FROM categories c
-     LEFT JOIN products p ON p.category_id = c.category_id AND p.status IN ('available', 'reserved')
+     LEFT JOIN products p ON p.category_id = c.category_id
+     LEFT JOIN users u ON p.seller_id = u.user_id
      GROUP BY c.category_id
      ORDER BY c.category_name ASC"
 )->fetchAll();
 
-$totalActiveListings = (int)$pdo->query("SELECT COUNT(*) FROM products WHERE status IN ('available', 'reserved')")->fetchColumn();
+$totalActiveListings = (int)$pdo->query(
+    "SELECT COUNT(*) FROM products p
+     JOIN users u ON p.seller_id = u.user_id
+     WHERE p.status IN ('available', 'reserved') AND u.status = 'active' AND COALESCE(u.is_away, 0) = 0"
+)->fetchColumn();
 $totalCategories = count($categories);
 
 // Simple crisp SVG icons per category slug

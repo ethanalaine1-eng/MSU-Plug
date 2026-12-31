@@ -17,7 +17,7 @@ $productId = (int)($_GET['id'] ?? $_POST['product_id'] ?? 0);
 $stmt = $pdo->prepare(
     "SELECT p.*, c.category_name, u.user_id AS seller_user_id, u.full_name AS seller_name,
             u.phone AS seller_phone, u.campus_location AS seller_zone, u.is_verified AS seller_verified,
-            u.bio AS seller_bio, u.created_at AS seller_joined
+            u.is_away AS seller_away, u.bio AS seller_bio, u.created_at AS seller_joined
      FROM products p
      JOIN categories c ON p.category_id = c.category_id
      JOIN users u ON p.seller_id = u.user_id
@@ -44,6 +44,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $buyer = require_login();
         if ((int)$buyer['user_id'] === (int)$product['seller_id']) {
             set_flash('warning', 'You cannot send an enquiry on your own listing.');
+            redirect_to('product?id=' . $productId);
+        }
+        if ((int)($product['seller_away'] ?? 0) === 1) {
+            set_flash('warning', 'This seller currently has Away Mode enabled and is not accepting new enquiries.');
             redirect_to('product?id=' . $productId);
         }
 
@@ -119,6 +123,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $buyer = require_login();
         if ((int)$buyer['user_id'] === (int)$product['seller_id']) {
             set_flash('warning', 'You cannot place an order on your own listing.');
+            redirect_to('product?id=' . $productId);
+        }
+        if ((int)($product['seller_away'] ?? 0) === 1) {
+            set_flash('warning', 'This seller currently has Away Mode enabled and has paused new orders.');
             redirect_to('product?id=' . $productId);
         }
         if ($product['status'] !== 'available') {
@@ -384,6 +392,10 @@ require_once __DIR__ . '/../includes/header.php';
                     </div>
                 <?php elseif ($product['status'] === 'sold'): ?>
                     <div class="alert alert-info">This item has already been marked as <strong>Sold</strong>.</div>
+                <?php elseif ((int)($product['seller_away'] ?? 0) === 1): ?>
+                    <div class="alert alert-warning">
+                        <span><strong>Seller Away:</strong> This seller has temporarily paused new enquiries and orders. Check back soon.</span>
+                    </div>
                 <?php elseif ($user): ?>
                     <?php if ($buyerActiveOrder): ?>
                         <?php $activeOrdPaid = ($buyerActiveOrder['payment_status'] ?? 'unpaid') === 'paid'; ?>

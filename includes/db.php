@@ -79,6 +79,15 @@ function get_db(): PDO
         if ((int)$pdo->query('SELECT COUNT(*) FROM users WHERE is_primary_admin = 1')->fetchColumn() === 0) {
             $pdo->exec("UPDATE users SET is_primary_admin = 1 WHERE role = 'admin' ORDER BY user_id ASC LIMIT 1");
         }
+        if (!$pdo->query("SHOW COLUMNS FROM users LIKE 'is_away'")->fetch()) {
+            $pdo->exec("ALTER TABLE users ADD COLUMN is_away TINYINT(1) NOT NULL DEFAULT 0 AFTER is_primary_admin");
+        }
+        if (!$pdo->query("SHOW COLUMNS FROM users LIKE 'notify_toasts'")->fetch()) {
+            $pdo->exec("ALTER TABLE users ADD COLUMN notify_toasts TINYINT(1) NOT NULL DEFAULT 1 AFTER is_away");
+        }
+        if (!$pdo->query("SHOW COLUMNS FROM users LIKE 'notify_push'")->fetch()) {
+            $pdo->exec("ALTER TABLE users ADD COLUMN notify_push TINYINT(1) NOT NULL DEFAULT 1 AFTER notify_toasts");
+        }
         $pdo->exec(
             "CREATE TABLE IF NOT EXISTS email_verifications (
                 verification_id INT AUTO_INCREMENT PRIMARY KEY,
@@ -160,6 +169,20 @@ function get_db(): PDO
                 CONSTRAINT fk_action_req_target FOREIGN KEY (target_user_id) REFERENCES users(user_id) ON DELETE CASCADE,
                 CONSTRAINT fk_action_req_by FOREIGN KEY (requested_by) REFERENCES users(user_id) ON DELETE CASCADE,
                 INDEX idx_action_req_status (status, created_at)
+            ) ENGINE=InnoDB"
+        );
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS email_change_requests (
+                change_id INT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL UNIQUE,
+                new_email VARCHAR(255) NOT NULL,
+                new_email_hash VARCHAR(64) NOT NULL,
+                code_hash VARCHAR(64) NOT NULL,
+                attempts INT NOT NULL DEFAULT 0,
+                expires_at DATETIME NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                CONSTRAINT fk_email_chg_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+                INDEX idx_email_chg_expires (expires_at)
             ) ENGINE=InnoDB"
         );
 
@@ -311,6 +334,19 @@ function get_db(): PDO
                 FOREIGN KEY (requested_by) REFERENCES users(user_id) ON DELETE CASCADE
             )"
         );
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS email_change_requests (
+                change_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL UNIQUE,
+                new_email TEXT NOT NULL,
+                new_email_hash TEXT NOT NULL,
+                code_hash TEXT NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                expires_at DATETIME NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+            )"
+        );
 
         // Migrate existing users table so legacy accounts remain verified while new ones start unverified
         $userCols = $pdo->query('PRAGMA table_info(users)')->fetchAll();
@@ -323,6 +359,15 @@ function get_db(): PDO
         }
         if ((int)$pdo->query('SELECT COUNT(*) FROM users WHERE is_primary_admin = 1')->fetchColumn() === 0) {
             $pdo->exec("UPDATE users SET is_primary_admin = 1 WHERE user_id = (SELECT user_id FROM users WHERE role = 'admin' ORDER BY user_id ASC LIMIT 1)");
+        }
+        if (!in_array('is_away', $userColNames, true)) {
+            $pdo->exec("ALTER TABLE users ADD COLUMN is_away INTEGER NOT NULL DEFAULT 0");
+        }
+        if (!in_array('notify_toasts', $userColNames, true)) {
+            $pdo->exec("ALTER TABLE users ADD COLUMN notify_toasts INTEGER NOT NULL DEFAULT 1");
+        }
+        if (!in_array('notify_push', $userColNames, true)) {
+            $pdo->exec("ALTER TABLE users ADD COLUMN notify_push INTEGER NOT NULL DEFAULT 1");
         }
         $pdo->exec(
             "CREATE TABLE IF NOT EXISTS email_verifications (
@@ -350,6 +395,19 @@ function get_db(): PDO
                 reviewed_at DATETIME,
                 FOREIGN KEY (target_user_id) REFERENCES users(user_id) ON DELETE CASCADE,
                 FOREIGN KEY (requested_by) REFERENCES users(user_id) ON DELETE CASCADE
+            )"
+        );
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS email_change_requests (
+                change_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL UNIQUE,
+                new_email TEXT NOT NULL,
+                new_email_hash TEXT NOT NULL,
+                code_hash TEXT NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                expires_at DATETIME NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
             )"
         );
 
@@ -398,6 +456,19 @@ function get_db(): PDO
             )"
         );
         $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS email_change_requests (
+                change_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL UNIQUE,
+                new_email TEXT NOT NULL,
+                new_email_hash TEXT NOT NULL,
+                code_hash TEXT NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                expires_at DATETIME NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+            )"
+        );
+        $pdo->exec(
             "CREATE TABLE IF NOT EXISTS user_blocks (
                 block_id INTEGER PRIMARY KEY AUTOINCREMENT,
                 blocker_id INTEGER NOT NULL,
@@ -441,6 +512,19 @@ function get_db(): PDO
                 FOREIGN KEY (requested_by) REFERENCES users(user_id) ON DELETE CASCADE
             )"
         );
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS email_change_requests (
+                change_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL UNIQUE,
+                new_email TEXT NOT NULL,
+                new_email_hash TEXT NOT NULL,
+                code_hash TEXT NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                expires_at DATETIME NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+            )"
+        );
     }
 
     cleanup_orphaned_records($pdo);
@@ -468,4 +552,5 @@ function cleanup_orphaned_records(PDO $pdo): void
     $pdo->exec('DELETE FROM user_blocks WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = user_blocks.blocker_id) OR NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = user_blocks.blocked_id)');
     $pdo->exec('DELETE FROM verification_requests WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = verification_requests.user_id)');
     $pdo->exec('DELETE FROM admin_action_requests WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = admin_action_requests.target_user_id) OR NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = admin_action_requests.requested_by)');
+    $pdo->exec('DELETE FROM email_change_requests WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = email_change_requests.user_id)');
 }

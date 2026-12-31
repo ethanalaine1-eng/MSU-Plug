@@ -45,7 +45,7 @@ $pageTitle = isset($pageTitle) && $pageTitle !== ''
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="assets/css/style.css?v=<?= (int)@filemtime(__DIR__ . '/../public/assets/css/style.css') ?>">
 </head>
-<body>
+<body data-notify-toasts="<?= (int)($currentUser['notify_toasts'] ?? 1) ?>" data-notify-push="<?= (int)($currentUser['notify_push'] ?? 1) ?>">
 <header class="site-header">
     <div class="container header-inner">
         <a href="./" class="brand">
@@ -139,6 +139,7 @@ $pageTitle = isset($pageTitle) && $pageTitle !== ''
                             <small><?= e($currentUser['email']) ?> &bull; <?= e(ucfirst($currentUser['role'])) ?></small>
                         </div>
                         <a href="profile">Profile &amp; Password</a>
+                        <a href="settings">Account Settings</a>
                         <a href="watchlist">Saved Items</a>
                         <a href="dashboard">My Listings</a>
                         <a href="listing_form">Post an Item</a>

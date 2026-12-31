@@ -19,7 +19,7 @@ if ($location !== '' && !in_array($location, CAMPUS_LOCATIONS, true)) {
     $location = '';
 }
 
-$where = ["p.status IN ('available', 'reserved')", "u.status = 'active'"];
+$where = ["p.status IN ('available', 'reserved')", "u.status = 'active'", 'COALESCE(u.is_away, 0) = 0'];
 $params = [];
 
 if ($q !== '') {
