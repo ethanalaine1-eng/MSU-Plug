@@ -651,5 +651,39 @@ revoke_all_user_remember_tokens($pdo, $secAdminId);
 $tokensAfter = (int)$pdo->query("SELECT COUNT(*) FROM remember_tokens WHERE user_id = {$secAdminId}")->fetchColumn();
 assert_true($tokensBefore >= 1 && $tokensAfter === 0, 'Settings: Log out all devices revokes every remember token for the user');
 
+// 48-Hour Return Option & University Pickup Place Tests
+$formattedPickup = format_pickup_place('Student Center Lobby', 'Siriba Campus');
+assert_true($formattedPickup === 'Student Center Lobby (Siriba Campus)', 'Pickup: Formats seller university pickup place alongside campus zone');
+
+$pdo->prepare('INSERT INTO orders (buyer_id, seller_id, product_id, agreed_price, meetup_location, status, payment_status, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    ->execute([$mpAdminId, $secAdminId, $syncProdId, 200, $formattedPickup, 'completed', 'paid', gmdate('Y-m-d H:i:s', time() - 3600)]);
+$freshRetOrdId = (int)$pdo->lastInsertId();
+$freshOrderRow = $pdo->query("SELECT * FROM orders WHERE order_id = {$freshRetOrdId}")->fetch();
+$freshElig = order_return_eligibility($freshOrderRow);
+assert_true($freshElig['eligible'] && $freshElig['hours_left'] >= 46, 'Returns: Completed paid order is eligible within the 48-hour window');
+
+$retSubmit = submit_order_return($pdo, $freshOrderRow, $mpAdminId, 'Item not as described', 'Screen flickers slightly.');
+$retId = (int)$pdo->query("SELECT return_id FROM order_returns WHERE order_id = {$freshRetOrdId}")->fetchColumn();
+$retApprove = process_order_return($pdo, $secActor, $retId, 'approve', 'Bring it to Student Center Lobby');
+$retDone = process_order_return($pdo, $secActor, $retId, 'returned', 'Refunded via M-Pesa');
+$finalRetStatus = $pdo->query("SELECT status FROM order_returns WHERE return_id = {$retId}")->fetchColumn();
+assert_true(
+    $retSubmit['ok'] && $retApprove['ok'] && $retDone['ok'] && $finalRetStatus === 'returned',
+    'Returns: Buyer 48h return request -> seller approve -> confirm returned & restocked works end-to-end'
+);
+
+$pdo->prepare('INSERT INTO orders (buyer_id, seller_id, product_id, agreed_price, meetup_location, status, payment_status, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    ->execute([$mpAdminId, $secAdminId, $syncProdId, 200, $formattedPickup, 'completed', 'paid', gmdate('Y-m-d H:i:s', time() - (49 * 3600))]);
+$expiredOrdId = (int)$pdo->lastInsertId();
+$expiredOrderRow = $pdo->query("SELECT * FROM orders WHERE order_id = {$expiredOrdId}")->fetch();
+$expiredSubmit = submit_order_return($pdo, $expiredOrderRow, $mpAdminId, 'Faulty or damaged at handover', 'Late claim');
+assert_true(!$expiredSubmit['ok'] && str_contains($expiredSubmit['message'], '48-hour'), 'Returns: Rejects return requests submitted after the 48-hour limit');
+
+$productSrc = (string)file_get_contents(__DIR__ . '/../public/product.php');
+assert_true(
+    !str_contains($productSrc, 'Send Enquiry &amp; Chat') && !str_contains($productSrc, 'Request Meetup'),
+    'Product Page: Removed Send Enquiry & Chat and Request Meetup buttons'
+);
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed > 0 ? 1 : 0);

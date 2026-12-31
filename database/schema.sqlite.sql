@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS products (
     price REAL NOT NULL,
     product_condition TEXT NOT NULL DEFAULT 'Used - Good',
     location TEXT NOT NULL DEFAULT 'Siriba Campus',
+    pickup_place TEXT,
     image_path TEXT,
     status TEXT NOT NULL DEFAULT 'available' CHECK (status IN ('available', 'reserved', 'sold', 'removed')),
     stock_qty INTEGER NOT NULL DEFAULT 1,
@@ -103,6 +104,7 @@ CREATE TABLE IF NOT EXISTS orders (
     payment_status TEXT NOT NULL DEFAULT 'unpaid' CHECK (payment_status IN ('unpaid', 'pending', 'paid')),
     payment_method TEXT NOT NULL DEFAULT 'unpaid',
     meetup_code TEXT,
+    completed_at DATETIME,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (buyer_id) REFERENCES users(user_id) ON DELETE CASCADE,
     FOREIGN KEY (seller_id) REFERENCES users(user_id) ON DELETE CASCADE,
@@ -250,6 +252,23 @@ CREATE TABLE IF NOT EXISTS email_change_requests (
     expires_at DATETIME NOT NULL,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS order_returns (
+    return_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL UNIQUE,
+    buyer_id INTEGER NOT NULL,
+    seller_id INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    details TEXT,
+    pickup_place TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'requested' CHECK (status IN ('requested', 'approved', 'rejected', 'returned')),
+    seller_response TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    resolved_at DATETIME,
+    FOREIGN KEY (order_id) REFERENCES orders(order_id) ON DELETE CASCADE,
+    FOREIGN KEY (buyer_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    FOREIGN KEY (seller_id) REFERENCES users(user_id) ON DELETE CASCADE
 );
 
 CREATE INDEX IF NOT EXISTS idx_products_status ON products(status);

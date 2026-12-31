@@ -86,15 +86,15 @@ $supportTopics = [
             </p>
         </div>
         <div class="card">
-            <h3 style="margin-top:0; font-size:1.05rem; color:var(--primary);">2. How M-Pesa &amp; Inspection Work</h3>
+            <h3 style="margin-top:0; font-size:1.05rem; color:var(--primary);">2. How M-Pesa &amp; Pickup Work</h3>
             <p class="text-muted" style="margin-bottom:0;">
-                Always test electronics and inspect items at a public spot. You can either pay via <strong>M-Pesa STK Push</strong> on MSU Plug (which records your order, unlocks the seller&rsquo;s phone number, and gives you a 6-digit handover PIN) or reserve first, inspect in person, and then pay or log your M-Pesa code on-platform at the meetup. Never send unrecorded off-platform deposits.
+                Always test electronics and inspect items at the seller&rsquo;s specified <strong>University Pickup Place</strong>. Checkout via <strong>Pay with M-Pesa</strong> on MSU Plug (which records your order, unlocks the seller&rsquo;s phone number, gives you a 6-digit handover PIN, and covers a <strong>48-hour campus return option</strong>). Never send unrecorded off-platform deposits.
             </p>
         </div>
         <div class="card">
-            <h3 style="margin-top:0; font-size:1.05rem; color:var(--primary);">3. Keep Enquiries on Platform</h3>
+            <h3 style="margin-top:0; font-size:1.05rem; color:var(--primary);">3. 48-Hour Campus Return Policy</h3>
             <p class="text-muted" style="margin-bottom:0;">
-                Use the built-in <strong>Messages</strong> thread so your enquiry history, agreed price, and meetup details stay tied to the specific listing ID. Report suspicious posts immediately.
+                If an item handed over is faulty or not as described, buyers have <strong>48 hours</strong> from order completion in <strong>Orders</strong> to submit a return request for handover at the seller&rsquo;s university pickup spot.
             </p>
         </div>
         <div class="card">
@@ -109,9 +109,9 @@ $supportTopics = [
         <h2 class="serif-heading" style="margin:0 0 0.9rem; font-size:1.3rem;">Frequently Asked Questions</h2>
         <div class="faq-list">
             <details class="faq-item" open>
-                <summary>How do M-Pesa STK Push and Direct Send Money work?</summary>
+                <summary>How do M-Pesa Checkout and University Pickup work?</summary>
                 <p class="text-muted">
-                    After reserving an item on its listing page or opening an order in <strong>Orders</strong>, click <strong>Pay with M-Pesa</strong>. You can pay via STK Push or send directly to the seller&rsquo;s phone and submit your M-Pesa confirmation code for verification.
+                    Tap <strong>Pay with M-Pesa</strong> on any listing to checkout at the seller&rsquo;s specified university pickup spot. Once paid, you get the seller&rsquo;s phone number and a 6-digit handover PIN for collection.
                 </p>
             </details>
             <details class="faq-item">

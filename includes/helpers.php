@@ -667,7 +667,8 @@ function complete_order_and_update_stock(PDO $pdo, int $orderId): array
         $pdo->beginTransaction();
     }
     try {
-        $pdo->prepare("UPDATE orders SET status = 'completed' WHERE order_id = ?")->execute([$orderId]);
+        $pdo->prepare("UPDATE orders SET status = 'completed', completed_at = COALESCE(completed_at, ?) WHERE order_id = ?")
+            ->execute([gmdate('Y-m-d H:i:s'), $orderId]);
 
         $currentStock = max(0, (int)($row['stock_qty'] ?? 1));
         $markedSold = false;
@@ -873,6 +874,170 @@ function review_admin_action_request(PDO $pdo, array $actor, int $requestId, str
         cleanup_orphaned_records($pdo);
     }
     return ['ok' => true, 'flash_type' => 'info', 'message' => 'Approved: user account has been permanently deleted.'];
+}
+
+/**
+ * Formats the seller's specific pickup spot inside the university alongside its campus zone.
+ */
+function format_pickup_place(?string $pickupPlace, string $zone): string
+{
+    $place = trim((string)$pickupPlace);
+    $zone = trim($zone);
+    if ($place === '') {
+        return $zone !== '' ? $zone : 'Main Gate / Student Center';
+    }
+    if ($zone !== '' && stripos($place, $zone) === false) {
+        return $place . ' (' . $zone . ')';
+    }
+    return $place;
+}
+
+/**
+ * Evaluates whether a completed paid order is still inside the 48-hour return window.
+ */
+function order_return_eligibility(array $order): array
+{
+    $hoursLimit = defined('RETURN_WINDOW_HOURS') ? (int)RETURN_WINDOW_HOURS : 48;
+    $windowSeconds = $hoursLimit * 3600;
+    if (($order['status'] ?? '') !== 'completed' || ($order['payment_status'] ?? 'unpaid') !== 'paid') {
+        return ['eligible' => false, 'expired' => false, 'hours_left' => 0, 'minutes_left' => 0, 'deadline_ts' => 0];
+    }
+
+    $refTime = (string)($order['completed_at'] ?? '');
+    if ($refTime === '') {
+        $refTime = (string)($order['created_at'] ?? '');
+    }
+    $completedTs = db_timestamp($refTime);
+    if ($completedTs === false) {
+        return ['eligible' => false, 'expired' => false, 'hours_left' => 0, 'minutes_left' => 0, 'deadline_ts' => 0];
+    }
+
+    $deadlineTs = $completedTs + $windowSeconds;
+    $remaining = $deadlineTs - time();
+    if ($remaining <= 0) {
+        return ['eligible' => false, 'expired' => true, 'hours_left' => 0, 'minutes_left' => 0, 'deadline_ts' => $deadlineTs];
+    }
+
+    return [
+        'eligible'     => true,
+        'expired'      => false,
+        'hours_left'   => (int)floor($remaining / 3600),
+        'minutes_left' => (int)floor(($remaining % 3600) / 60),
+        'deadline_ts'  => $deadlineTs,
+    ];
+}
+
+/**
+ * Submits a buyer return request within the strict 48-hour post-completion window.
+ */
+function submit_order_return(PDO $pdo, array $order, int $buyerId, string $reason, string $details = ''): array
+{
+    if ((int)($order['buyer_id'] ?? 0) !== $buyerId) {
+        return ['ok' => false, 'flash_type' => 'error', 'message' => 'Only the buyer on this order can request a return.'];
+    }
+    $elig = order_return_eligibility($order);
+    if (!$elig['eligible']) {
+        $msg = $elig['expired']
+            ? 'The ' . (defined('RETURN_WINDOW_HOURS') ? RETURN_WINDOW_HOURS : 48) . '-hour return window for this order has expired.'
+            : 'Returns are only available for completed paid orders.';
+        return ['ok' => false, 'flash_type' => 'error', 'message' => $msg];
+    }
+
+    $reason = mb_substr(trim($reason), 0, 120);
+    $details = mb_substr(trim($details), 0, 1000);
+    if ($reason === '') {
+        return ['ok' => false, 'flash_type' => 'error', 'message' => 'Please select a valid return reason.'];
+    }
+
+    $orderId = (int)$order['order_id'];
+    $dup = $pdo->prepare('SELECT COUNT(*) FROM order_returns WHERE order_id = ?');
+    $dup->execute([$orderId]);
+    if ((int)$dup->fetchColumn() > 0) {
+        return ['ok' => false, 'flash_type' => 'warning', 'message' => 'A return request has already been submitted for this order.'];
+    }
+
+    $pickupPlace = trim((string)($order['meetup_location'] ?? ''));
+    if ($pickupPlace === '') {
+        $pickupPlace = 'Main Gate / Student Center';
+    }
+
+    $ins = $pdo->prepare(
+        "INSERT INTO order_returns (order_id, buyer_id, seller_id, reason, details, pickup_place, status)
+         VALUES (?, ?, ?, ?, ?, ?, 'requested')"
+    );
+    $ins->execute([
+        $orderId,
+        $buyerId,
+        (int)$order['seller_id'],
+        $reason,
+        $details !== '' ? $details : null,
+        mb_substr($pickupPlace, 0, 160),
+    ]);
+
+    return [
+        'ok'         => true,
+        'flash_type' => 'success',
+        'message'    => '48-hour return request submitted for Order #' . $orderId . '. Drop-off point: ' . $pickupPlace . '.',
+    ];
+}
+
+/**
+ * Lets a seller (or admin) approve, decline, or finalize a return request.
+ */
+function process_order_return(PDO $pdo, array $actor, int $returnId, string $decision, string $responseNote = ''): array
+{
+    $stmt = $pdo->prepare(
+        'SELECT r.*, o.product_id, o.seller_id AS order_seller_id
+         FROM order_returns r
+         JOIN orders o ON r.order_id = o.order_id
+         WHERE r.return_id = ? LIMIT 1'
+    );
+    $stmt->execute([$returnId]);
+    $ret = $stmt->fetch();
+    if (!$ret) {
+        return ['ok' => false, 'flash_type' => 'error', 'message' => 'Return request not found.'];
+    }
+
+    $isSeller = (int)$ret['seller_id'] === (int)($actor['user_id'] ?? 0);
+    $isAdmin = ($actor['role'] ?? '') === 'admin';
+    if (!$isSeller && !$isAdmin) {
+        return ['ok' => false, 'flash_type' => 'error', 'message' => 'Only the seller can process this return.'];
+    }
+
+    $nowUtc = gmdate('Y-m-d H:i:s');
+    $cleanNote = mb_substr(trim($responseNote), 0, 255);
+    $curStatus = (string)$ret['status'];
+
+    if ($decision === 'approve' && $curStatus === 'requested') {
+        $pdo->prepare("UPDATE order_returns SET status = 'approved', seller_response = ?, resolved_at = ? WHERE return_id = ?")
+            ->execute([$cleanNote !== '' ? $cleanNote : null, $nowUtc, $returnId]);
+        return ['ok' => true, 'flash_type' => 'success', 'message' => 'Return approved! Meet the buyer at ' . $ret['pickup_place'] . ' to inspect and refund.'];
+    }
+
+    if ($decision === 'reject' && $curStatus === 'requested') {
+        $pdo->prepare("UPDATE order_returns SET status = 'rejected', seller_response = ?, resolved_at = ? WHERE return_id = ?")
+            ->execute([$cleanNote !== '' ? $cleanNote : null, $nowUtc, $returnId]);
+        return ['ok' => true, 'flash_type' => 'info', 'message' => 'Return request declined.'];
+    }
+
+    if ($decision === 'returned' && in_array($curStatus, ['requested', 'approved'], true)) {
+        $pdo->beginTransaction();
+        try {
+            $pdo->prepare("UPDATE order_returns SET status = 'returned', seller_response = COALESCE(?, seller_response), resolved_at = ? WHERE return_id = ?")
+                ->execute([$cleanNote !== '' ? $cleanNote : null, $nowUtc, $returnId]);
+            $pdo->prepare("UPDATE products SET stock_qty = stock_qty + 1, status = CASE WHEN status = 'sold' THEN 'available' ELSE status END WHERE product_id = ? AND status != 'removed'")
+                ->execute([(int)$ret['product_id']]);
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            return ['ok' => false, 'flash_type' => 'error', 'message' => 'Could not finalize return.'];
+        }
+        return ['ok' => true, 'flash_type' => 'success', 'message' => 'Item return & refund confirmed for Order #' . (int)$ret['order_id'] . '. Stock restored.'];
+    }
+
+    return ['ok' => false, 'flash_type' => 'warning', 'message' => 'Return request cannot transition from ' . $curStatus . ' to ' . $decision . '.'];
 }
 
 function redirect_to(string $url): never

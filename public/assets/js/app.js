@@ -502,23 +502,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const faqEntries = {
         buy: {
-            label: 'How to buy safely',
-            text: 'Message the seller on-platform, check their Trust Score, and inspect the item in person at a busy campus zone before paying.',
+            label: 'How to buy & 48h returns',
+            text: 'Check the seller\'s Trust Score and specified University Pickup Place, tap "Pay with M-Pesa", and inspect in person. Paid orders include a 48-hour return option in Orders.',
             links: [{ label: 'Browse Listings', href: './#catalog' }, { label: 'Safety Rules', href: 'safety' }]
         },
         sell: {
             label: 'How to sell & upload photos',
-            text: 'Click "+ Sell an item", upload up to 4 clear photos (8 MB max each), set your price, and mark the listing Sold only when your stock runs out.',
+            text: 'Click "+ Sell an item", upload up to 4 clear photos (8 MB max each), specify your university pickup place, set your price, and keep stock updated.',
             links: [{ label: '+ Sell an item', href: 'listing_form' }, { label: 'My Listings', href: 'dashboard' }]
         },
         mpesa: {
-            label: 'M-Pesa payment & meetup',
-            text: 'Pay via on-platform M-Pesa STK Push (unlocks seller phone & 6-digit meetup PIN) or inspect in person first, then pay or log your direct M-Pesa code in Orders.',
+            label: 'M-Pesa checkout & returns',
+            text: 'Checkout via on-platform M-Pesa STK Push (unlocks seller phone & 6-digit pickup PIN). After pickup, you have 48 hours inside Orders to request a return if anything is wrong.',
             links: [{ label: 'Go to Orders', href: 'orders' }]
         },
         zones: {
-            label: 'Safe campus meetup zones',
-            text: 'Recommended daylight spots: Main Gate / Student Center, Siriba Campus, College Campus, Nyawita, Mabungo, or busy Maseno Town stages.',
+            label: 'University pickup places',
+            text: 'Sellers specify a public university pickup spot such as Student Center Lobby, Main Gate Security Desk, Siriba Library Steps, or Science Complex Courtyard.',
             links: [{ label: 'Help & Safety Center', href: 'safety' }]
         },
         trust: {

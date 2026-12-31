@@ -57,6 +57,19 @@ define('CAMPUS_LOCATIONS', [
     'Kombewa Road',
 ]);
 
+define('UNIVERSITY_PICKUP_PLACES', [
+    'Main Gate Security Desk',
+    'Student Center Lobby',
+    'Siriba Library Steps',
+    'College Campus Administration Block',
+    'Main Dining Hall (DH) Entrance',
+    'Science Complex Courtyard',
+    'Graduation Square',
+    'Kilimanjaro Hall Reception',
+]);
+
+define('RETURN_WINDOW_HOURS', 48);
+
 define('PRODUCT_CONDITIONS', [
     'New',
     'Like New',

@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS products (
     price DECIMAL(10, 2) NOT NULL,
     product_condition VARCHAR(50) NOT NULL DEFAULT 'Used - Good',
     location VARCHAR(100) NOT NULL DEFAULT 'Siriba Campus',
+    pickup_place VARCHAR(160) NULL,
     image_path VARCHAR(255) NULL,
     status ENUM('available', 'reserved', 'sold', 'removed') NOT NULL DEFAULT 'available',
     stock_qty INT NOT NULL DEFAULT 1,
@@ -107,6 +108,7 @@ CREATE TABLE IF NOT EXISTS orders (
     payment_status ENUM('unpaid', 'pending', 'paid') NOT NULL DEFAULT 'unpaid',
     payment_method VARCHAR(24) NOT NULL DEFAULT 'unpaid',
     meetup_code VARCHAR(12) NULL,
+    completed_at DATETIME NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_orders_buyer FOREIGN KEY (buyer_id) REFERENCES users(user_id) ON DELETE CASCADE,
     CONSTRAINT fk_orders_seller FOREIGN KEY (seller_id) REFERENCES users(user_id) ON DELETE CASCADE,
@@ -262,4 +264,22 @@ CREATE TABLE IF NOT EXISTS email_change_requests (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_email_chg_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
     INDEX idx_email_chg_expires (expires_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS order_returns (
+    return_id INT AUTO_INCREMENT PRIMARY KEY,
+    order_id INT NOT NULL UNIQUE,
+    buyer_id INT NOT NULL,
+    seller_id INT NOT NULL,
+    reason VARCHAR(120) NOT NULL,
+    details TEXT NULL,
+    pickup_place VARCHAR(160) NOT NULL,
+    status ENUM('requested', 'approved', 'rejected', 'returned') NOT NULL DEFAULT 'requested',
+    seller_response VARCHAR(255) NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    resolved_at DATETIME NULL,
+    CONSTRAINT fk_return_order FOREIGN KEY (order_id) REFERENCES orders(order_id) ON DELETE CASCADE,
+    CONSTRAINT fk_return_buyer FOREIGN KEY (buyer_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    CONSTRAINT fk_return_seller FOREIGN KEY (seller_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    INDEX idx_return_status (status, created_at)
 ) ENGINE=InnoDB;

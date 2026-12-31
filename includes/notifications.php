@@ -20,6 +20,7 @@ function get_user_notifications(PDO $pdo, int $userId, string $role = 'buyer'): 
                 o.payment_method, o.agreed_price, o.created_at, p.title AS product_title,
                 b.full_name AS buyer_name, s.full_name AS seller_name,
                 r.review_id,
+                rt.status AS return_status,
                 (SELECT mt.mpesa_receipt_number FROM mpesa_transactions mt
                  WHERE mt.order_id = o.order_id AND mt.mode = 'direct_send' AND mt.status = 'pending'
                  ORDER BY mt.transaction_id DESC LIMIT 1) AS pending_direct_code
@@ -28,10 +29,12 @@ function get_user_notifications(PDO $pdo, int $userId, string $role = 'buyer'): 
          JOIN users b ON o.buyer_id = b.user_id
          JOIN users s ON o.seller_id = s.user_id
          LEFT JOIN reviews r ON r.order_id = o.order_id
+         LEFT JOIN order_returns rt ON rt.order_id = o.order_id
          WHERE (o.buyer_id = ? OR o.seller_id = ?)
            AND (
                o.status IN ('pending', 'confirmed')
                OR (o.buyer_id = ? AND o.status = 'completed' AND o.payment_status = 'paid' AND o.payment_method != 'cash_meetup' AND r.review_id IS NULL)
+               OR (rt.return_id IS NOT NULL AND rt.status IN ('requested', 'approved'))
            )
          ORDER BY o.created_at DESC, o.order_id DESC
          LIMIT 8"
@@ -52,6 +55,28 @@ function get_user_notifications(PDO $pdo, int $userId, string $role = 'buyer'): 
         $payMethod = (string)($row['payment_method'] ?? 'unpaid');
         $pendingCode = (string)($row['pending_direct_code'] ?? '');
         $timeLabel = time_ago((string)$row['created_at']);
+
+        if ($iAmSeller && ($row['return_status'] ?? '') === 'requested') {
+            $orderAlertsCount++;
+            $items[] = [
+                'id'    => "ord-return-req-{$orderId}",
+                'type'  => 'order',
+                'title' => "Return Request (#{$ordCode})",
+                'body'  => "{$buyerFirst} requested a 48h return for \"{$title}\".",
+                'url'   => 'orders?view=selling',
+                'time'  => $timeLabel,
+            ];
+        } elseif ($iAmBuyer && ($row['return_status'] ?? '') === 'approved') {
+            $orderAlertsCount++;
+            $items[] = [
+                'id'    => "ord-return-ok-{$orderId}",
+                'type'  => 'order',
+                'title' => "Return Approved (#{$ordCode})",
+                'body'  => "{$sellerFirst} approved your return for \"{$title}\". Check Orders for drop-off details.",
+                'url'   => 'orders?view=buying',
+                'time'  => $timeLabel,
+            ];
+        }
 
         if ($iAmSeller && $pendingCode !== '') {
             $orderAlertsCount++;

@@ -69,6 +69,9 @@ function get_db(): PDO
         if (!$pdo->query("SHOW COLUMNS FROM orders LIKE 'meetup_code'")->fetch()) {
             $pdo->exec("ALTER TABLE orders ADD COLUMN meetup_code VARCHAR(12) NULL AFTER payment_method");
         }
+        if (!$pdo->query("SHOW COLUMNS FROM orders LIKE 'completed_at'")->fetch()) {
+            $pdo->exec("ALTER TABLE orders ADD COLUMN completed_at DATETIME NULL AFTER meetup_code");
+        }
         if (!$pdo->query("SHOW COLUMNS FROM users LIKE 'email_verified'")->fetch()) {
             $pdo->exec("ALTER TABLE users ADD COLUMN email_verified TINYINT(1) NOT NULL DEFAULT 1 AFTER is_verified");
             $pdo->exec("ALTER TABLE users MODIFY COLUMN email_verified TINYINT(1) NOT NULL DEFAULT 0");
@@ -105,6 +108,9 @@ function get_db(): PDO
         }
         if (!$pdo->query("SHOW COLUMNS FROM products LIKE 'bumped_at'")->fetch()) {
             $pdo->exec("ALTER TABLE products ADD COLUMN bumped_at DATETIME NULL AFTER stock_qty");
+        }
+        if (!$pdo->query("SHOW COLUMNS FROM products LIKE 'pickup_place'")->fetch()) {
+            $pdo->exec("ALTER TABLE products ADD COLUMN pickup_place VARCHAR(160) NULL AFTER location");
         }
         if (!$pdo->query("SHOW COLUMNS FROM reports LIKE 'reported_user_id'")->fetch()) {
             $pdo->exec("ALTER TABLE reports ADD COLUMN reported_user_id INT NULL AFTER product_id");
@@ -183,6 +189,25 @@ function get_db(): PDO
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 CONSTRAINT fk_email_chg_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
                 INDEX idx_email_chg_expires (expires_at)
+            ) ENGINE=InnoDB"
+        );
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS order_returns (
+                return_id INT AUTO_INCREMENT PRIMARY KEY,
+                order_id INT NOT NULL UNIQUE,
+                buyer_id INT NOT NULL,
+                seller_id INT NOT NULL,
+                reason VARCHAR(120) NOT NULL,
+                details TEXT NULL,
+                pickup_place VARCHAR(160) NOT NULL,
+                status ENUM('requested', 'approved', 'rejected', 'returned') NOT NULL DEFAULT 'requested',
+                seller_response VARCHAR(255) NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                resolved_at DATETIME NULL,
+                CONSTRAINT fk_return_order FOREIGN KEY (order_id) REFERENCES orders(order_id) ON DELETE CASCADE,
+                CONSTRAINT fk_return_buyer FOREIGN KEY (buyer_id) REFERENCES users(user_id) ON DELETE CASCADE,
+                CONSTRAINT fk_return_seller FOREIGN KEY (seller_id) REFERENCES users(user_id) ON DELETE CASCADE,
+                INDEX idx_return_status (status, created_at)
             ) ENGINE=InnoDB"
         );
 
@@ -297,6 +322,9 @@ function get_db(): PDO
         if (!in_array('meetup_code', $colNames, true)) {
             $pdo->exec("ALTER TABLE orders ADD COLUMN meetup_code TEXT");
         }
+        if (!in_array('completed_at', $colNames, true)) {
+            $pdo->exec("ALTER TABLE orders ADD COLUMN completed_at DATETIME");
+        }
         $pdo->exec(
             "CREATE TABLE IF NOT EXISTS product_images (
                 image_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -312,36 +340,6 @@ function get_db(): PDO
                 token_id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER NOT NULL,
                 token_hash TEXT NOT NULL UNIQUE,
-                expires_at DATETIME NOT NULL,
-                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
-            )"
-        );
-        $pdo->exec(
-            "CREATE TABLE IF NOT EXISTS admin_action_requests (
-                request_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                target_user_id INTEGER NOT NULL,
-                requested_by INTEGER NOT NULL,
-                action_type TEXT NOT NULL CHECK (action_type IN ('suspend', 'delete')),
-                reason TEXT,
-                report_id INTEGER,
-                status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
-                reviewed_by INTEGER,
-                admin_note TEXT,
-                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                reviewed_at DATETIME,
-                FOREIGN KEY (target_user_id) REFERENCES users(user_id) ON DELETE CASCADE,
-                FOREIGN KEY (requested_by) REFERENCES users(user_id) ON DELETE CASCADE
-            )"
-        );
-        $pdo->exec(
-            "CREATE TABLE IF NOT EXISTS email_change_requests (
-                change_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER NOT NULL UNIQUE,
-                new_email TEXT NOT NULL,
-                new_email_hash TEXT NOT NULL,
-                code_hash TEXT NOT NULL,
-                attempts INTEGER NOT NULL DEFAULT 0,
                 expires_at DATETIME NOT NULL,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
@@ -380,36 +378,6 @@ function get_db(): PDO
                 FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
             )"
         );
-        $pdo->exec(
-            "CREATE TABLE IF NOT EXISTS admin_action_requests (
-                request_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                target_user_id INTEGER NOT NULL,
-                requested_by INTEGER NOT NULL,
-                action_type TEXT NOT NULL CHECK (action_type IN ('suspend', 'delete')),
-                reason TEXT,
-                report_id INTEGER,
-                status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
-                reviewed_by INTEGER,
-                admin_note TEXT,
-                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                reviewed_at DATETIME,
-                FOREIGN KEY (target_user_id) REFERENCES users(user_id) ON DELETE CASCADE,
-                FOREIGN KEY (requested_by) REFERENCES users(user_id) ON DELETE CASCADE
-            )"
-        );
-        $pdo->exec(
-            "CREATE TABLE IF NOT EXISTS email_change_requests (
-                change_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER NOT NULL UNIQUE,
-                new_email TEXT NOT NULL,
-                new_email_hash TEXT NOT NULL,
-                code_hash TEXT NOT NULL,
-                attempts INTEGER NOT NULL DEFAULT 0,
-                expires_at DATETIME NOT NULL,
-                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
-            )"
-        );
 
         $prodCols = $pdo->query('PRAGMA table_info(products)')->fetchAll();
         $prodColNames = array_map(static fn(array $c): string => (string)($c['name'] ?? ''), $prodCols);
@@ -418,6 +386,9 @@ function get_db(): PDO
         }
         if (!in_array('bumped_at', $prodColNames, true)) {
             $pdo->exec("ALTER TABLE products ADD COLUMN bumped_at DATETIME");
+        }
+        if (!in_array('pickup_place', $prodColNames, true)) {
+            $pdo->exec("ALTER TABLE products ADD COLUMN pickup_place TEXT");
         }
         $repCols = $pdo->query('PRAGMA table_info(reports)')->fetchAll();
         $repColNames = array_map(static fn(array $c): string => (string)($c['name'] ?? ''), $repCols);
@@ -431,36 +402,6 @@ function get_db(): PDO
             "CREATE TABLE IF NOT EXISTS password_resets (
                 reset_id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER NOT NULL UNIQUE,
-                code_hash TEXT NOT NULL,
-                attempts INTEGER NOT NULL DEFAULT 0,
-                expires_at DATETIME NOT NULL,
-                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
-            )"
-        );
-        $pdo->exec(
-            "CREATE TABLE IF NOT EXISTS admin_action_requests (
-                request_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                target_user_id INTEGER NOT NULL,
-                requested_by INTEGER NOT NULL,
-                action_type TEXT NOT NULL CHECK (action_type IN ('suspend', 'delete')),
-                reason TEXT,
-                report_id INTEGER,
-                status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
-                reviewed_by INTEGER,
-                admin_note TEXT,
-                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                reviewed_at DATETIME,
-                FOREIGN KEY (target_user_id) REFERENCES users(user_id) ON DELETE CASCADE,
-                FOREIGN KEY (requested_by) REFERENCES users(user_id) ON DELETE CASCADE
-            )"
-        );
-        $pdo->exec(
-            "CREATE TABLE IF NOT EXISTS email_change_requests (
-                change_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER NOT NULL UNIQUE,
-                new_email TEXT NOT NULL,
-                new_email_hash TEXT NOT NULL,
                 code_hash TEXT NOT NULL,
                 attempts INTEGER NOT NULL DEFAULT 0,
                 expires_at DATETIME NOT NULL,
@@ -525,6 +466,24 @@ function get_db(): PDO
                 FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
             )"
         );
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS order_returns (
+                return_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                order_id INTEGER NOT NULL UNIQUE,
+                buyer_id INTEGER NOT NULL,
+                seller_id INTEGER NOT NULL,
+                reason TEXT NOT NULL,
+                details TEXT,
+                pickup_place TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'requested' CHECK (status IN ('requested', 'approved', 'rejected', 'returned')),
+                seller_response TEXT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                resolved_at DATETIME,
+                FOREIGN KEY (order_id) REFERENCES orders(order_id) ON DELETE CASCADE,
+                FOREIGN KEY (buyer_id) REFERENCES users(user_id) ON DELETE CASCADE,
+                FOREIGN KEY (seller_id) REFERENCES users(user_id) ON DELETE CASCADE
+            )"
+        );
     }
 
     cleanup_orphaned_records($pdo);
@@ -553,4 +512,5 @@ function cleanup_orphaned_records(PDO $pdo): void
     $pdo->exec('DELETE FROM verification_requests WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = verification_requests.user_id)');
     $pdo->exec('DELETE FROM admin_action_requests WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = admin_action_requests.target_user_id) OR NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = admin_action_requests.requested_by)');
     $pdo->exec('DELETE FROM email_change_requests WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = email_change_requests.user_id)');
+    $pdo->exec('DELETE FROM order_returns WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.order_id = order_returns.order_id) OR NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = order_returns.buyer_id) OR NOT EXISTS (SELECT 1 FROM users u WHERE u.user_id = order_returns.seller_id)');
 }

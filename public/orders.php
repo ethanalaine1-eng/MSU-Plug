@@ -56,6 +56,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect_to('orders');
     }
 
+    if ($action === 'request_return') {
+        $reason = trim((string)($_POST['reason'] ?? ''));
+        $details = trim((string)($_POST['details'] ?? ''));
+        $retRes = submit_order_return($pdo, $order, $userId, $reason, $details);
+        set_flash($retRes['flash_type'], $retRes['message']);
+        redirect_to('orders');
+    }
+
+    if ($action === 'process_return') {
+        $returnId = (int)($_POST['return_id'] ?? 0);
+        $decision = (string)($_POST['decision'] ?? '');
+        $responseNote = trim((string)($_POST['seller_response'] ?? ''));
+        $retRes = process_order_return($pdo, $user, $returnId, $decision, $responseNote);
+        set_flash($retRes['flash_type'], $retRes['message']);
+        redirect_to('orders');
+    }
+
     if (!$isSeller && !$isBuyer && !$isAdmin) {
         set_flash('error', 'Permission denied.');
         redirect_to('orders');
@@ -206,10 +223,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $ordersStmt = $pdo->prepare(
-    "SELECT o.*, p.title AS product_title, p.image_path,
+    "SELECT o.*, p.title AS product_title, p.image_path, p.pickup_place AS listing_pickup_place, p.location AS listing_zone,
             b.full_name AS buyer_name, b.phone AS buyer_phone,
             s.full_name AS seller_name, s.phone AS seller_phone,
             r.review_id, r.rating AS review_rating,
+            rt.return_id, rt.status AS return_status, rt.reason AS return_reason, rt.details AS return_details,
+            rt.pickup_place AS return_pickup_place, rt.seller_response AS return_seller_response,
             (SELECT mt.mpesa_receipt_number FROM mpesa_transactions mt WHERE mt.order_id = o.order_id AND mt.status = 'paid' ORDER BY mt.transaction_id DESC LIMIT 1) AS mpesa_receipt,
             (SELECT mt2.mpesa_receipt_number FROM mpesa_transactions mt2 WHERE mt2.order_id = o.order_id AND mt2.mode = 'direct_send' AND mt2.status = 'pending' ORDER BY mt2.transaction_id DESC LIMIT 1) AS pending_direct_code,
             (SELECT mt3.checkout_request_id FROM mpesa_transactions mt3 WHERE mt3.order_id = o.order_id AND mt3.mode = 'direct_send' AND mt3.status = 'pending' ORDER BY mt3.transaction_id DESC LIMIT 1) AS pending_direct_checkout
@@ -218,6 +237,7 @@ $ordersStmt = $pdo->prepare(
      JOIN users b ON o.buyer_id = b.user_id
      JOIN users s ON o.seller_id = s.user_id
      LEFT JOIN reviews r ON r.order_id = o.order_id
+     LEFT JOIN order_returns rt ON rt.order_id = o.order_id
      WHERE o.buyer_id = ? OR o.seller_id = ?
      ORDER BY o.created_at DESC, o.order_id DESC"
 );
@@ -281,7 +301,7 @@ require_once __DIR__ . '/../includes/header.php';
                         <tr>
                             <th>Order / Item</th>
                             <th>Counterparty</th>
-                            <th>Meetup Zone</th>
+                            <th>University Pickup Place</th>
                             <th>Agreed Price</th>
                             <th>Payment</th>
                             <th>Status</th>
@@ -402,47 +422,134 @@ require_once __DIR__ . '/../includes/header.php';
                                                     <button type="submit" name="status" value="cancelled" class="btn btn-sm btn-danger">Cancel</button>
                                                 <?php endif; ?>
                                             </form>
-                                        <?php elseif ($ord['status'] === 'completed' && $iAmBuyer): ?>
-                                            <?php if ($payMethod === 'cash_meetup'): ?>
-                                                <span class="badge badge-neutral" title="Reviews require verified M-Pesa payment">Cash Logged (No Review)</span>
-                                            <?php elseif (!empty($ord['review_id'])): ?>
-                                                <span class="verified-badge">&#9733; Rated <?= (int)$ord['review_rating'] ?>/5</span>
-                                            <?php else: ?>
-                                                <button type="button" class="btn btn-sm btn-outline" data-open-modal="reviewModal<?= (int)$ord['order_id'] ?>">
-                                                    &#9733; Rate Seller
-                                                </button>
-                                                <div class="modal-backdrop" id="reviewModal<?= (int)$ord['order_id'] ?>" role="dialog" aria-modal="true">
-                                                    <div class="modal-card">
-                                                        <div style="display:flex; justify-content:space-between; align-items:center;">
-                                                            <h3 style="margin:0;">Rate Seller: <?= e_pii($ord['seller_name']) ?></h3>
-                                                            <button type="button" class="alert-close" data-close-modal>&times;</button>
+                                        <?php elseif ($ord['status'] === 'completed'): ?>
+                                            <?php
+                                            $retStatus = (string)($ord['return_status'] ?? '');
+                                            $retElig = order_return_eligibility($ord);
+                                            ?>
+                                            <?php if ($iAmBuyer): ?>
+                                                <?php if ($payMethod === 'cash_meetup'): ?>
+                                                    <span class="badge badge-neutral" title="Reviews require verified M-Pesa payment">Cash Logged (No Review)</span>
+                                                <?php elseif (!empty($ord['review_id'])): ?>
+                                                    <span class="verified-badge">&#9733; Rated <?= (int)$ord['review_rating'] ?>/5</span>
+                                                <?php else: ?>
+                                                    <button type="button" class="btn btn-sm btn-outline" data-open-modal="reviewModal<?= (int)$ord['order_id'] ?>">
+                                                        &#9733; Rate Seller
+                                                    </button>
+                                                    <div class="modal-backdrop" id="reviewModal<?= (int)$ord['order_id'] ?>" role="dialog" aria-modal="true">
+                                                        <div class="modal-card">
+                                                            <div style="display:flex; justify-content:space-between; align-items:center;">
+                                                                <h3 style="margin:0;">Rate Seller: <?= e_pii($ord['seller_name']) ?></h3>
+                                                                <button type="button" class="alert-close" data-close-modal>&times;</button>
+                                                            </div>
+                                                            <p class="text-muted" style="font-size:0.85rem;">Item: <?= e($ord['product_title']) ?></p>
+                                                            <form method="post" action="orders">
+                                                                <?= csrf_field() ?>
+                                                                <input type="hidden" name="action" value="leave_review">
+                                                                <input type="hidden" name="order_id" value="<?= (int)$ord['order_id'] ?>">
+                                                                <div class="form-group">
+                                                                    <label>Rating</label>
+                                                                    <select name="rating" class="form-control" required>
+                                                                        <option value="5">5 Stars — Excellent</option>
+                                                                        <option value="4">4 Stars — Good</option>
+                                                                        <option value="3">3 Stars — Okay</option>
+                                                                        <option value="2">2 Stars — Below Average</option>
+                                                                        <option value="1">1 Star — Poor</option>
+                                                                    </select>
+                                                                </div>
+                                                                <div class="form-group">
+                                                                    <label>Comment</label>
+                                                                    <textarea name="comment" rows="3" class="form-control" placeholder="Share your experience with punctuality and item condition..."></textarea>
+                                                                </div>
+                                                                <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+                                                                    <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
+                                                                    <button type="submit" class="btn btn-primary">Submit Review</button>
+                                                                </div>
+                                                            </form>
                                                         </div>
-                                                        <p class="text-muted" style="font-size:0.85rem;">Item: <?= e($ord['product_title']) ?></p>
-                                                        <form method="post" action="orders">
+                                                    </div>
+                                                <?php endif; ?>
+
+                                                <?php if ($retStatus === 'requested'): ?>
+                                                    <span class="badge badge-warning">Return Requested</span>
+                                                <?php elseif ($retStatus === 'approved'): ?>
+                                                    <span class="badge badge-info" title="Drop off at <?= e((string)$ord['return_pickup_place']) ?>">Return Approved (Drop at <?= e((string)$ord['return_pickup_place']) ?>)</span>
+                                                <?php elseif ($retStatus === 'rejected'): ?>
+                                                    <span class="badge badge-danger" title="<?= e((string)($ord['return_seller_response'] ?? 'Declined')) ?>">Return Declined</span>
+                                                <?php elseif ($retStatus === 'returned'): ?>
+                                                    <span class="badge badge-success">Returned &amp; Refunded</span>
+                                                <?php elseif ($retElig['eligible']): ?>
+                                                    <button type="button" class="btn btn-sm btn-outline" data-open-modal="returnModal<?= (int)$ord['order_id'] ?>">
+                                                        Request Return (<?= (int)$retElig['hours_left'] ?>h left)
+                                                    </button>
+                                                    <div class="modal-backdrop" id="returnModal<?= (int)$ord['order_id'] ?>" role="dialog" aria-modal="true">
+                                                        <div class="modal-card">
+                                                            <div style="display:flex; justify-content:space-between; align-items:center;">
+                                                                <h3 style="margin:0;">Request 48-Hour Return</h3>
+                                                                <button type="button" class="alert-close" data-close-modal>&times;</button>
+                                                            </div>
+                                                            <p class="text-muted" style="font-size:0.85rem;">
+                                                                Item: <strong><?= e($ord['product_title']) ?></strong><br>
+                                                                Time remaining in 48h window: <strong><?= (int)$retElig['hours_left'] ?>h <?= (int)$retElig['minutes_left'] ?>m</strong><br>
+                                                                University drop-off spot: <strong><?= e((string)$ord['meetup_location']) ?></strong>
+                                                            </p>
+                                                            <form method="post" action="orders">
+                                                                <?= csrf_field() ?>
+                                                                <input type="hidden" name="action" value="request_return">
+                                                                <input type="hidden" name="order_id" value="<?= (int)$ord['order_id'] ?>">
+                                                                <div class="form-group">
+                                                                    <label>Return Reason</label>
+                                                                    <select name="reason" class="form-control" required>
+                                                                        <option value="Item not as described">Item not as described</option>
+                                                                        <option value="Faulty or damaged at handover">Faulty or damaged</option>
+                                                                        <option value="Wrong item / size / model">Wrong item, size, or model</option>
+                                                                        <option value="Missing accessories">Missing parts or accessories</option>
+                                                                    </select>
+                                                                </div>
+                                                                <div class="form-group">
+                                                                    <label>Details</label>
+                                                                    <textarea name="details" rows="3" class="form-control" required placeholder="Explain the issue briefly for the seller..."></textarea>
+                                                                </div>
+                                                                <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+                                                                    <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
+                                                                    <button type="submit" class="btn btn-danger">Submit Return Request</button>
+                                                                </div>
+                                                            </form>
+                                                        </div>
+                                                    </div>
+                                                <?php elseif ($retElig['expired']): ?>
+                                                    <span class="badge badge-neutral">48h Return Window Closed</span>
+                                                <?php endif; ?>
+                                            <?php elseif (($iAmSeller || $user['role'] === 'admin') && !empty($ord['return_id'])): ?>
+                                                <?php if ($retStatus === 'requested'): ?>
+                                                    <div style="display:flex; flex-direction:column; gap:0.35rem;">
+                                                        <span class="badge badge-warning">Return Requested: <?= e((string)$ord['return_reason']) ?></span>
+                                                        <?php if (!empty($ord['return_details'])): ?>
+                                                            <small class="text-muted"><?= e((string)$ord['return_details']) ?></small>
+                                                        <?php endif; ?>
+                                                        <form method="post" action="orders" style="display:flex; gap:0.35rem; flex-wrap:wrap;">
                                                             <?= csrf_field() ?>
-                                                            <input type="hidden" name="action" value="leave_review">
+                                                            <input type="hidden" name="action" value="process_return">
                                                             <input type="hidden" name="order_id" value="<?= (int)$ord['order_id'] ?>">
-                                                            <div class="form-group">
-                                                                <label>Rating</label>
-                                                                <select name="rating" class="form-control" required>
-                                                                    <option value="5">5 Stars — Excellent</option>
-                                                                    <option value="4">4 Stars — Good</option>
-                                                                    <option value="3">3 Stars — Okay</option>
-                                                                    <option value="2">2 Stars — Below Average</option>
-                                                                    <option value="1">1 Star — Poor</option>
-                                                                </select>
-                                                            </div>
-                                                            <div class="form-group">
-                                                                <label>Comment</label>
-                                                                <textarea name="comment" rows="3" class="form-control" placeholder="Share your experience with punctuality and item condition..."></textarea>
-                                                            </div>
-                                                            <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
-                                                                <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
-                                                                <button type="submit" class="btn btn-primary">Submit Review</button>
-                                                            </div>
+                                                            <input type="hidden" name="return_id" value="<?= (int)$ord['return_id'] ?>">
+                                                            <button type="submit" name="decision" value="approve" class="btn btn-sm btn-primary">Approve Return</button>
+                                                            <button type="submit" name="decision" value="reject" class="btn btn-sm btn-danger">Decline</button>
                                                         </form>
                                                     </div>
-                                                </div>
+                                                <?php elseif ($retStatus === 'approved'): ?>
+                                                    <form method="post" action="orders" style="display:inline-flex; gap:0.35rem; flex-wrap:wrap; align-items:center;">
+                                                        <?= csrf_field() ?>
+                                                        <input type="hidden" name="action" value="process_return">
+                                                        <input type="hidden" name="order_id" value="<?= (int)$ord['order_id'] ?>">
+                                                        <input type="hidden" name="return_id" value="<?= (int)$ord['return_id'] ?>">
+                                                        <span class="badge badge-info">Return Approved</span>
+                                                        <button type="submit" name="decision" value="returned" class="btn btn-sm btn-primary">Confirm Returned &amp; Refunded</button>
+                                                    </form>
+                                                <?php elseif ($retStatus === 'returned'): ?>
+                                                    <span class="badge badge-success">Returned &amp; Restocked</span>
+                                                <?php elseif ($retStatus === 'rejected'): ?>
+                                                    <span class="badge badge-danger">Return Declined</span>
+                                                <?php endif; ?>
                                             <?php endif; ?>
                                         <?php endif; ?>
                                     </div>

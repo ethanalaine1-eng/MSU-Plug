@@ -35,72 +35,10 @@ if (!$product || ($product['status'] === 'removed' && (!$user || $user['role'] !
     exit;
 }
 
-// Handle POST actions: send inquiry or report listing
+// Handle POST actions: report listing, place M-Pesa order, quick status, watchlist, confirm meetup
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
     $action = $_POST['action'] ?? '';
-
-    if ($action === 'send_inquiry') {
-        $buyer = require_login();
-        if ((int)$buyer['user_id'] === (int)$product['seller_id']) {
-            set_flash('warning', 'You cannot send an enquiry on your own listing.');
-            redirect_to('product?id=' . $productId);
-        }
-        if ((int)($product['seller_away'] ?? 0) === 1) {
-            set_flash('warning', 'This seller currently has Away Mode enabled and is not accepting new enquiries.');
-            redirect_to('product?id=' . $productId);
-        }
-
-        $blockCheck = is_chat_blocked($pdo, (int)$buyer['user_id'], (int)$product['seller_id']);
-        if ($blockCheck['blocked']) {
-            set_flash('error', $blockCheck['by_me']
-                ? 'You blocked messaging with this seller. Unblock them from Messages to send an enquiry.'
-                : 'You cannot send an enquiry to this seller because they blocked messaging.');
-            redirect_to('product?id=' . $productId);
-        }
-
-        $msgText = trim((string)($_POST['message'] ?? ''));
-        if (mb_strlen($msgText) < 5 || mb_strlen($msgText) > 2000) {
-            set_flash('error', 'Enquiry message must be between 5 and 2,000 characters.');
-            redirect_to('product?id=' . $productId);
-        }
-
-        $allowContacts = has_paid_order_between($pdo, (int)$buyer['user_id'], (int)$product['seller_id'], $productId);
-        $filtered = sanitize_offplatform_contact($msgText, $allowContacts);
-        $msgText = $filtered['text'];
-
-        $pdo->beginTransaction();
-        try {
-            // Check if buyer already has an open/responded inquiry for this product
-            $existing = $pdo->prepare('SELECT inquiry_id FROM inquiries WHERE buyer_id = ? AND product_id = ? ORDER BY inquiry_id DESC LIMIT 1');
-            $existing->execute([(int)$buyer['user_id'], $productId]);
-            $inquiryId = $existing->fetchColumn();
-
-            if (!$inquiryId) {
-                $inqIns = $pdo->prepare('INSERT INTO inquiries (buyer_id, product_id, message, status) VALUES (?, ?, ?, ?)');
-                $inqIns->execute([(int)$buyer['user_id'], $productId, $msgText, 'open']);
-                $inquiryId = (int)$pdo->lastInsertId();
-            }
-
-            $msgIns = $pdo->prepare(
-                'INSERT INTO messages (inquiry_id, sender_id, receiver_id, product_id, message_text, is_read)
-                 VALUES (?, ?, ?, ?, ?, 0)'
-            );
-            $msgIns->execute([$inquiryId, (int)$buyer['user_id'], (int)$product['seller_id'], $productId, $msgText]);
-
-            $pdo->commit();
-            if ($filtered['redacted']) {
-                set_flash('warning', 'Enquiry sent! Numbers, spelled-out numbers, and external links are blocked in chat until an order is paid on MSU Plug.');
-            } else {
-                set_flash('success', 'Your enquiry has been sent to ' . pii_decrypt($product['seller_name']) . '. Check Messages for replies.');
-            }
-            redirect_to('messages?inquiry=' . $inquiryId);
-        } catch (Throwable $e) {
-            $pdo->rollBack();
-            set_flash('error', 'Could not send enquiry. Please try again.');
-            redirect_to('product?id=' . $productId);
-        }
-    }
 
     if ($action === 'report_listing') {
         $reporter = require_login();
@@ -130,13 +68,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect_to('product?id=' . $productId);
         }
         if ($product['status'] !== 'available') {
-            set_flash('warning', 'Only available items can be reserved.');
+            set_flash('warning', 'Only available items can be ordered.');
             redirect_to('product?id=' . $productId);
         }
-        $meetup = trim((string)($_POST['meetup_location'] ?? $product['location']));
-        if (!in_array($meetup, CAMPUS_LOCATIONS, true)) {
-            $meetup = $product['location'];
-        }
+        $meetup = format_pickup_place($product['pickup_place'] ?? null, (string)$product['location']);
         $notes = sanitize_offplatform_contact(
             mb_substr(trim((string)($_POST['notes'] ?? '')), 0, 500),
             false
@@ -355,19 +290,19 @@ require_once __DIR__ . '/../includes/header.php';
                         <strong><?= e($product['product_condition']) ?></strong>
                     </div>
                     <div class="spec-item">
-                        <small>Pickup Zone</small>
-                        <strong><?= e($product['location']) ?></strong>
+                        <small>University Pickup Place</small>
+                        <strong><?= e(format_pickup_place($product['pickup_place'] ?? null, (string)$product['location'])) ?></strong>
                     </div>
                     <?php $stockQty = max(1, (int)($product['stock_qty'] ?? 1)); ?>
                     <div class="spec-item">
-                        <small>Availability</small>
+                        <small>Availability &amp; Returns</small>
                         <strong>
                             <?php if ($product['status'] === 'sold'): ?>
                                 Sold out
                             <?php elseif ($stockQty === 1): ?>
-                                1 item (Single stock)
+                                1 item &bull; <?= RETURN_WINDOW_HOURS ?>h Return Policy
                             <?php else: ?>
-                                <?= $stockQty ?> units available
+                                <?= $stockQty ?> units &bull; <?= RETURN_WINDOW_HOURS ?>h Return Policy
                             <?php endif; ?>
                         </strong>
                     </div>
@@ -423,26 +358,12 @@ require_once __DIR__ . '/../includes/header.php';
                             </div>
                         </div>
                     <?php endif; ?>
-                    <form method="post" action="product?id=<?= (int)$product['product_id'] ?>">
-                        <?= csrf_field() ?>
-                        <input type="hidden" name="action" value="send_inquiry">
-                        <input type="hidden" name="product_id" value="<?= (int)$product['product_id'] ?>">
-                        <div class="form-group">
-                            <label for="inquiryMessage">Send Enquiry to Seller</label>
-                            <textarea id="inquiryMessage" name="message" rows="3" class="form-control" required
-                                placeholder="Ask about availability, condition, or propose a campus meetup at Student Center / Main Gate..."></textarea>
-                        </div>
-                        <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-                            <button type="submit" class="btn btn-primary" style="flex:1;">Send Enquiry &amp; Chat</button>
-                            <?php if ($product['status'] === 'available'): ?>
-                                <button type="button" class="btn btn-outline" data-open-modal="reserveModal">Request Meetup</button>
-                                <button type="button" class="btn btn-accent" data-open-modal="mpesaOrderModal">Pay with M-Pesa</button>
-                            <?php endif; ?>
-                        </div>
-                    </form>
+                    <?php if ($product['status'] === 'available'): ?>
+                        <button type="button" class="btn btn-accent" style="width:100%;" data-open-modal="mpesaOrderModal">Pay with M-Pesa</button>
+                    <?php endif; ?>
                 <?php else: ?>
                     <a href="login?next=<?= urlencode('product?id=' . $productId) ?>" class="btn btn-primary" style="width:100%;">
-                        Log in to Enquire &amp; Message Seller
+                        Log in to Buy with M-Pesa
                     </a>
                 <?php endif; ?>
             </div>
@@ -520,39 +441,7 @@ require_once __DIR__ . '/../includes/header.php';
 </div>
 
 <?php if ($user): ?>
-<div class="modal-backdrop" id="reserveModal" role="dialog" aria-modal="true" aria-labelledby="reserveTitle">
-    <div class="modal-card">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-            <h3 id="reserveTitle" style="margin:0;">Request Campus Meetup Order</h3>
-            <button type="button" class="alert-close" data-close-modal>&times;</button>
-        </div>
-        <p class="text-muted" style="font-size:0.86rem;">
-            Reserve <strong><?= e($product['title']) ?></strong> at <strong><?= format_kes($product['price']) ?></strong>. Meet in public, inspect first, then pay or log M-Pesa on-platform before handover.
-        </p>
-        <form method="post" action="product?id=<?= (int)$product['product_id'] ?>">
-            <?= csrf_field() ?>
-            <input type="hidden" name="action" value="reserve_order">
-            <input type="hidden" name="product_id" value="<?= (int)$product['product_id'] ?>">
-            <div class="form-group">
-                <label for="meetupZone">Preferred Campus Meetup Spot</label>
-                <select id="meetupZone" name="meetup_location" class="form-control">
-                    <?php foreach (CAMPUS_LOCATIONS as $loc): ?>
-                        <option value="<?= e($loc) ?>" <?= $product['location'] === $loc ? 'selected' : '' ?>><?= e($loc) ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-            <div class="form-group">
-                <label for="orderNotes">Preferred Time / Notes</label>
-                <textarea id="orderNotes" name="notes" rows="2" class="form-control" placeholder="e.g. Today afternoon at Student Center benches"></textarea>
-            </div>
-            <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
-                <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
-                <button type="submit" class="btn btn-primary">Confirm Meetup Request</button>
-            </div>
-        </form>
-    </div>
-</div>
-
+<?php $sellerFixedPickup = format_pickup_place($product['pickup_place'] ?? null, (string)$product['location']); ?>
 <div class="modal-backdrop" id="mpesaOrderModal" role="dialog" aria-modal="true" aria-labelledby="mpesaOrderTitle">
     <div class="modal-card">
         <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -560,7 +449,7 @@ require_once __DIR__ . '/../includes/header.php';
             <button type="button" class="alert-close" data-close-modal>&times;</button>
         </div>
         <p class="text-muted" style="font-size:0.86rem;">
-            Pay <strong><?= format_kes($product['price']) ?></strong> via M-Pesa STK Push for <strong><?= e($product['title']) ?></strong>. Paying on-platform records your order, unlocks the seller&rsquo;s full phone number &amp; 6-digit meetup PIN, and qualifies for buyer reviews.
+            Pay <strong><?= format_kes($product['price']) ?></strong> via M-Pesa STK Push for <strong><?= e($product['title']) ?></strong>. Includes a <strong><?= RETURN_WINDOW_HOURS ?>-hour campus return option</strong> from handover and unlocks the seller&rsquo;s phone number &amp; 6-digit pickup PIN.
         </p>
         <form method="post" action="product?id=<?= (int)$product['product_id'] ?>">
             <?= csrf_field() ?>
@@ -568,16 +457,12 @@ require_once __DIR__ . '/../includes/header.php';
             <input type="hidden" name="product_id" value="<?= (int)$product['product_id'] ?>">
             <input type="hidden" name="pay_now" value="1">
             <div class="form-group">
-                <label for="mpesaMeetupZone">Preferred Campus Pickup Spot</label>
-                <select id="mpesaMeetupZone" name="meetup_location" class="form-control">
-                    <?php foreach (CAMPUS_LOCATIONS as $loc): ?>
-                        <option value="<?= e($loc) ?>" <?= $product['location'] === $loc ? 'selected' : '' ?>><?= e($loc) ?></option>
-                    <?php endforeach; ?>
-                </select>
+                <label>Seller&rsquo;s University Pickup Place</label>
+                <div class="form-control" style="background:var(--surface-soft); font-weight:600;"><?= e($sellerFixedPickup) ?></div>
             </div>
             <div class="form-group">
-                <label for="mpesaOrderNotes">Pickup Note (optional)</label>
-                <textarea id="mpesaOrderNotes" name="notes" rows="2" class="form-control" placeholder="e.g. Pickup at Student Center after class"></textarea>
+                <label for="mpesaOrderNotes">Pickup Time / Note (optional)</label>
+                <textarea id="mpesaOrderNotes" name="notes" rows="2" class="form-control" placeholder="e.g. Picking up today at 2 PM"></textarea>
             </div>
             <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
                 <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
