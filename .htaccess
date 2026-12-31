@@ -1,5 +1,5 @@
 # Block direct access to sensitive config, database, and hidden files if hosted on Apache
-Options -Indexes
+Options -Indexes -MultiViews
 <FilesMatch "^(\.env|\.git|\.htaccess|php\.ini|.*\.sql|.*\.sqlite|.*\.db|.*\.key|.*\.log)$">
     <IfModule mod_authz_core.c>
         Require all denied
@@ -8,3 +8,38 @@ Options -Indexes
         Deny from all
     </IfModule>
 </FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Block direct web access to internal application folders
+    RewriteRule ^(config|database|includes|tests)(/|$) - [F,L]
+
+    # Redirect explicit GET/HEAD /public/... to clean root URLs (never redirect POST)
+    RewriteCond %{THE_REQUEST} ^(GET|HEAD)\s/+public/([^\s?]*)[\s?] [NC]
+    RewriteRule ^ /%2 [R=301,L]
+
+    # Redirect explicit GET/HEAD /index.php or /*.php (except api/) to clean extensionless URLs
+    RewriteCond %{THE_REQUEST} !/api/ [NC]
+    RewriteCond %{THE_REQUEST} ^(GET|HEAD)\s/+([^\s?]*?/)?index\.php[\s?] [NC]
+    RewriteRule ^ /%2 [R=301,L]
+
+    RewriteCond %{THE_REQUEST} !/api/ [NC]
+    RewriteCond %{THE_REQUEST} ^(GET|HEAD)\s/+([^\s?]+)\.php[\s?] [NC]
+    RewriteCond %{REQUEST_URI} ^(.+)\.php$ [NC]
+    RewriteRule ^ %1 [R=301,L]
+
+    # Map root URL to public/index.php
+    RewriteRule ^$ public/index.php [L]
+
+    # Map static assets and uploaded files inside public/ without /public/ in the URL
+    RewriteCond %{REQUEST_URI} !^/public/ [NC]
+    RewriteCond %{DOCUMENT_ROOT}/public/$1 -f
+    RewriteRule ^(.+)$ public/$1 [L]
+
+    # Map clean extensionless URLs (e.g. /safety -> public/safety.php)
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{DOCUMENT_ROOT}/public/$1.php -f
+    RewriteRule ^(.+?)/?$ public/$1.php [L]
+</IfModule>

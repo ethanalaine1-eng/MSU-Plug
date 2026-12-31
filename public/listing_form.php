@@ -23,7 +23,7 @@ if ($editing) {
     $existing = $stmt->fetch();
     if (!$existing || ((int)$existing['seller_id'] !== $userId && $user['role'] !== 'admin')) {
         set_flash('error', 'Listing not found or you do not have permission to edit it.');
-        redirect_to('dashboard.php');
+        redirect_to('dashboard');
     }
 }
 
@@ -55,7 +55,7 @@ $form = [
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (empty($_POST) && empty($_FILES) && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
         set_flash('error', 'Selected photos exceeded the server upload size limit. Try smaller photos or add them fewer at a time.');
-        redirect_to('listing_form.php' . ($editing ? '?id=' . $productId : ''));
+        redirect_to('listing_form' . ($editing ? '?id=' . $productId : ''));
     }
     verify_csrf();
 
@@ -168,7 +168,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             set_flash('success', 'Listing updated successfully.');
-            redirect_to('product.php?id=' . $productId);
+            redirect_to('product?id=' . $productId);
         } else {
             $ins = $pdo->prepare(
                 'INSERT INTO products (seller_id, category_id, title, description, price, product_condition, location, image_path, status, stock_qty)
@@ -194,7 +194,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             set_flash('success', 'Your item is now live on MSU Plug!');
-            redirect_to('product.php?id=' . $newId);
+            redirect_to('product?id=' . $newId);
         }
     }
 }
@@ -209,7 +209,7 @@ require_once __DIR__ . '/../includes/header.php';
             <h1><?= $editing ? 'Edit Listing' : 'Post an Item' ?></h1>
             <p class="text-muted" style="margin:0.2rem 0 0;">Add photos, set your price and pick a Maseno meetup zone.</p>
         </div>
-        <a href="dashboard.php" class="btn btn-outline">&larr; Back to My Listings</a>
+        <a href="dashboard" class="btn btn-outline">&larr; Back to My Listings</a>
     </div>
 
     <div class="card">
@@ -223,7 +223,7 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
         <?php endif; ?>
 
-        <form id="listingForm" method="post" action="listing_form.php<?= $editing ? '?id=' . $productId : '' ?>" enctype="multipart/form-data">
+        <form id="listingForm" method="post" action="listing_form<?= $editing ? '?id=' . $productId : '' ?>" enctype="multipart/form-data">
             <?= csrf_field() ?>
             <?php if ($editing): ?>
                 <input type="hidden" name="product_id" value="<?= $productId ?>">
@@ -320,7 +320,7 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
 
             <div style="display:flex; gap:0.75rem; justify-content:flex-end;">
-                <a href="dashboard.php" class="btn btn-outline">Cancel</a>
+                <a href="dashboard" class="btn btn-outline">Cancel</a>
                 <button type="submit" class="btn btn-primary"><?= $editing ? 'Save Changes' : 'Publish Listing' ?></button>
             </div>
         </form>

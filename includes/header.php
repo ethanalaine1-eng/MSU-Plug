@@ -35,6 +35,7 @@ $pageTitle = isset($pageTitle) && $pageTitle !== ''
     <link rel="shortcut icon" href="favicon.ico">
     <link rel="manifest" href="manifest.json" crossorigin="use-credentials">
     <meta name="theme-color" content="#164433">
+    <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="MSU Plug">
@@ -47,7 +48,7 @@ $pageTitle = isset($pageTitle) && $pageTitle !== ''
 <body>
 <header class="site-header">
     <div class="container header-inner">
-        <a href="index.php" class="brand">
+        <a href="./" class="brand">
             <span class="brand-mark" aria-hidden="true">M</span>
             <span class="brand-text">
                 <strong>MSU Plug</strong>
@@ -56,27 +57,31 @@ $pageTitle = isset($pageTitle) && $pageTitle !== ''
         </a>
 
         <nav class="main-nav" id="mainNav">
-            <a href="index.php#catalog" class="<?= $currentPage === 'index.php' ? 'active' : '' ?>">Browse</a>
+            <form action="./#catalog" method="get" class="mobile-nav-search" role="search">
+                <input type="search" name="q" value="<?= e($_GET['q'] ?? '') ?>" placeholder="Search campus items..." aria-label="Search marketplace listings">
+                <button type="submit" class="btn btn-primary btn-sm">Go</button>
+            </form>
+            <a href="./#catalog" class="<?= $currentPage === 'index.php' ? 'active' : '' ?>">Browse</a>
             <?php if ($currentUser && (in_array($currentUser['role'], ['seller', 'admin'], true) || $myListingCount > 0)): ?>
-                <a href="dashboard.php" class="<?= $currentPage === 'dashboard.php' ? 'active' : '' ?>">My listings</a>
+                <a href="dashboard" class="<?= $currentPage === 'dashboard.php' ? 'active' : '' ?>">My listings</a>
             <?php endif; ?>
-            <a href="messages.php" class="<?= $currentPage === 'messages.php' ? 'active' : '' ?>">
+            <a href="messages" class="<?= $currentPage === 'messages.php' ? 'active' : '' ?>">
                 Messages
                 <?php if ($unreadCount > 0): ?>
                     <span class="nav-pill"><?= $unreadCount ?></span>
                 <?php endif; ?>
             </a>
             <?php if ($currentUser): ?>
-                <a href="orders.php" class="<?= $currentPage === 'orders.php' ? 'active' : '' ?>">
+                <a href="orders" class="<?= $currentPage === 'orders.php' ? 'active' : '' ?>">
                     Orders
                     <?php if ($orderAlertCount > 0): ?>
                         <span class="nav-pill" id="ordersNavBadge"><?= $orderAlertCount ?></span>
                     <?php endif; ?>
                 </a>
             <?php endif; ?>
-            <a href="safety.php" class="<?= $currentPage === 'safety.php' ? 'active' : '' ?>">Help &amp; Safety</a>
+            <a href="safety" class="<?= $currentPage === 'safety.php' ? 'active' : '' ?>">Help &amp; Safety</a>
             <?php if ($currentUser && $currentUser['role'] === 'admin'): ?>
-                <a href="admin.php" class="<?= $currentPage === 'admin.php' ? 'active' : '' ?>">
+                <a href="admin" class="<?= $currentPage === 'admin.php' ? 'active' : '' ?>">
                     Admin
                     <?php if ($pendingReportCount > 0): ?>
                         <span class="nav-pill nav-pill-warn" id="adminNavBadge"><?= $pendingReportCount ?></span>
@@ -85,7 +90,7 @@ $pageTitle = isset($pageTitle) && $pageTitle !== ''
             <?php endif; ?>
         </nav>
 
-        <form action="index.php#catalog" method="get" class="header-search" role="search">
+        <form action="./#catalog" method="get" class="header-search" role="search">
             <span class="search-icon" aria-hidden="true">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
             </span>
@@ -123,7 +128,7 @@ $pageTitle = isset($pageTitle) && $pageTitle !== ''
                         </div>
                     </div>
                 </div>
-                <a href="listing_form.php" class="btn btn-primary btn-pill">+ Sell an item</a>
+                <a href="listing_form" class="btn btn-primary btn-pill">+ Sell<span class="hide-xs"> an item</span></a>
                 <div class="avatar-menu">
                     <button type="button" class="avatar-btn" id="avatarMenuBtn" aria-expanded="false" title="<?= e($currentUser['full_name']) ?>">
                         <?= e(user_initials($currentUser['full_name'])) ?>
@@ -133,24 +138,24 @@ $pageTitle = isset($pageTitle) && $pageTitle !== ''
                             <strong><?= e($currentUser['full_name']) ?></strong>
                             <small><?= e($currentUser['email']) ?> &bull; <?= e(ucfirst($currentUser['role'])) ?></small>
                         </div>
-                        <a href="profile.php">Profile &amp; Password</a>
-                        <a href="watchlist.php">Saved Items</a>
-                        <a href="dashboard.php">My Listings</a>
-                        <a href="listing_form.php">Post an Item</a>
-                        <a href="messages.php">Messages &amp; Enquiries</a>
-                        <a href="orders.php">Orders &amp; Reservations</a>
+                        <a href="profile">Profile &amp; Password</a>
+                        <a href="watchlist">Saved Items</a>
+                        <a href="dashboard">My Listings</a>
+                        <a href="listing_form">Post an Item</a>
+                        <a href="messages">Messages &amp; Enquiries</a>
+                        <a href="orders">Orders &amp; Reservations</a>
                         <?php if ($currentUser['role'] === 'admin'): ?>
-                            <a href="admin.php">Admin Moderation</a>
+                            <a href="admin">Admin Moderation</a>
                         <?php endif; ?>
-                        <form method="post" action="logout.php" style="margin:0;">
+                        <form method="post" action="logout" style="margin:0;">
                             <?= csrf_field() ?>
                             <button type="submit" class="avatar-logout-btn">Log out</button>
                         </form>
                     </div>
                 </div>
             <?php else: ?>
-                <a href="login.php" class="btn btn-outline btn-pill">Log in</a>
-                <a href="login.php?next=listing_form.php" class="btn btn-primary btn-pill">+ Sell an item</a>
+                <a href="login" class="btn btn-outline btn-pill">Log in</a>
+                <a href="login?next=listing_form" class="btn btn-primary btn-pill">+ Sell<span class="hide-xs"> an item</span></a>
             <?php endif; ?>
 
             <button type="button" class="nav-toggle" id="navToggle" aria-expanded="false" aria-controls="mainNav" aria-label="Toggle navigation">

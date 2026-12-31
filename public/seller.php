@@ -23,7 +23,7 @@ if (!$seller) {
     http_response_code(404);
     $pageTitle = 'Seller Not Found';
     require_once __DIR__ . '/../includes/header.php';
-    echo '<div class="container mt-2"><div class="empty-state"><h2>Seller Not Found</h2><a href="index.php" class="btn btn-primary">Back to Marketplace</a></div></div>';
+    echo '<div class="container mt-2"><div class="empty-state"><h2>Seller Not Found</h2><a href="./" class="btn btn-primary">Back to Marketplace</a></div></div>';
     require_once __DIR__ . '/../includes/footer.php';
     exit;
 }
@@ -82,7 +82,7 @@ require_once __DIR__ . '/../includes/header.php';
                     <p style="margin:0.55rem 0 0;"><?= e($seller['bio']) ?></p>
                 <?php endif; ?>
             </div>
-            <a href="index.php" class="btn btn-outline">&larr; Back to Marketplace</a>
+            <a href="./" class="btn btn-outline">&larr; Back to Marketplace</a>
         </div>
     </div>
 
@@ -95,13 +95,13 @@ require_once __DIR__ . '/../includes/header.php';
         <div class="product-grid">
             <?php foreach ($listings as $item): ?>
                 <article class="product-card">
-                    <a href="product.php?id=<?= (int)$item['product_id'] ?>" class="product-thumb">
+                    <a href="product?id=<?= (int)$item['product_id'] ?>" class="product-thumb">
                         <img src="<?= e(product_image_url($item['image_path'])) ?>" alt="<?= e($item['title']) ?>">
                         <span class="badge <?= status_badge_class($item['status']) ?> badge-status"><?= e($item['status']) ?></span>
                     </a>
                     <div class="product-body">
                         <span class="product-cat"><?= e($item['category_name']) ?> &bull; <?= e($item['product_condition']) ?></span>
-                        <h3 class="product-title"><a href="product.php?id=<?= (int)$item['product_id'] ?>"><?= e($item['title']) ?></a></h3>
+                        <h3 class="product-title"><a href="product?id=<?= (int)$item['product_id'] ?>"><?= e($item['title']) ?></a></h3>
                         <div class="product-price"><?= format_kes($item['price']) ?></div>
                         <div class="product-meta">
                             <span><?= e($item['location']) ?></span>

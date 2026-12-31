@@ -1,7 +1,7 @@
 /**
  * MSU Plug Service Worker — Enables PWA installation while keeping PHP pages & sessions live.
  */
-const STATIC_CACHE = 'msu-plug-static-v4';
+const STATIC_CACHE = 'msu-plug-static-v5';
 const STATIC_ASSETS = [
     './assets/css/style.css',
     './assets/js/app.js',

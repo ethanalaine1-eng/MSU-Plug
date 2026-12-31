@@ -12,7 +12,7 @@ require_once __DIR__ . '/../includes/mailer.php';
 
 $pdo = get_db();
 if (current_user()) {
-    redirect_to('index.php');
+    redirect_to('./');
 }
 
 $pendingUserId = (int)($_SESSION['pending_verify_user_id'] ?? 0);
@@ -66,10 +66,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     set_flash($res['ok'] ? 'info' : 'warning', $res['ok']
                         ? 'A fresh 6-digit verification code has been sent.'
                         : ('Could not send email: ' . ($res['error'] ?? 'check mail settings')));
-                    redirect_to('verify_email.php');
+                    redirect_to('verify_email');
                 }
                 set_flash('info', 'If an unverified account matches that email, a verification code has been sent.');
-                redirect_to('login.php');
+                redirect_to('login');
             }
         }
     } elseif ($action === 'resend_code' && $pendingUser) {
@@ -96,7 +96,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 set_flash('error', 'Could not resend email: ' . ($res['error'] ?? 'check mail configuration.'));
             }
-            redirect_to('verify_email.php');
+            redirect_to('verify_email');
         }
     } elseif ($action === 'verify_code' && $pendingUser) {
         $code = trim((string)($_POST['code'] ?? ''));
@@ -115,10 +115,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             issue_remember_token($pdo, (int)$verifiedUser['user_id']);
             set_flash('success', 'Email verified! Welcome to MSU Plug, ' . pii_decrypt($verifiedUser['full_name']) . '.');
 
-            if ($nextTarget !== '' && $nextTarget !== 'verify_email.php' && $nextTarget !== 'login.php') {
+            if ($nextTarget !== '' && $nextTarget !== 'verify_email' && $nextTarget !== 'login') {
                 redirect_to($nextTarget);
             }
-            redirect_to($verifiedUser['role'] === 'seller' ? 'dashboard.php' : 'index.php');
+            redirect_to($verifiedUser['role'] === 'seller' ? 'dashboard' : './');
         }
     }
 }
@@ -152,7 +152,7 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
             <?php endif; ?>
 
-            <form method="post" action="verify_email.php">
+            <form method="post" action="verify_email">
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="verify_code">
                 <div class="form-group">
@@ -173,7 +173,7 @@ require_once __DIR__ . '/../includes/header.php';
                 <button type="submit" class="btn btn-primary" style="width:100%;">Verify &amp; Continue</button>
             </form>
 
-            <form method="post" action="verify_email.php" class="mt-2" style="text-align:center;">
+            <form method="post" action="verify_email" class="mt-2" style="text-align:center;">
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="resend_code">
                 <button type="submit" class="btn btn-outline btn-sm">Resend Verification Code</button>
@@ -182,7 +182,7 @@ require_once __DIR__ . '/../includes/header.php';
             <p class="text-muted" style="margin-top:0;">
                 Enter the email address you registered with to receive a fresh 6-digit verification code.
             </p>
-            <form method="post" action="verify_email.php">
+            <form method="post" action="verify_email">
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="lookup_email">
                 <div class="form-group">
@@ -194,7 +194,7 @@ require_once __DIR__ . '/../includes/header.php';
         <?php endif; ?>
 
         <p class="mt-2" style="text-align:center; font-size:0.88rem; margin-bottom:0;">
-            <a href="login.php">&larr; Back to Log in</a>
+            <a href="login">&larr; Back to Log in</a>
         </p>
     </div>
 </div>

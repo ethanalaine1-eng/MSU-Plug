@@ -26,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!$item || ((int)$item['seller_id'] !== $userId && $user['role'] !== 'admin')) {
         set_flash('error', 'Listing not found or permission denied.');
-        redirect_to('dashboard.php');
+        redirect_to('dashboard');
     }
 
     if ($action === 'update_status') {
@@ -36,30 +36,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $upd->execute([$newStatus, $productId]);
             set_flash('success', 'Updated "' . $item['title'] . '" status to ' . ucfirst($newStatus) . '.');
         }
-        redirect_to('dashboard.php');
+        redirect_to('dashboard');
     }
 
     if ($action === 'bump_listing') {
         if ($item['status'] !== 'available') {
             set_flash('warning', 'Only available listings can be bumped to the top.');
-            redirect_to('dashboard.php');
+            redirect_to('dashboard');
         }
         $lastBumpTs = !empty($item['bumped_at']) ? db_timestamp((string)$item['bumped_at']) : false;
         if ($lastBumpTs !== false && (time() - $lastBumpTs) < 86400) {
             $hoursLeft = max(1, (int)ceil((86400 - (time() - $lastBumpTs)) / 3600));
             set_flash('warning', "You can bump \"{$item['title']}\" again in {$hoursLeft} hour(s).");
-            redirect_to('dashboard.php');
+            redirect_to('dashboard');
         }
         $pdo->prepare('UPDATE products SET bumped_at = ? WHERE product_id = ?')->execute([gmdate('Y-m-d H:i:s'), $productId]);
         set_flash('success', '"' . $item['title'] . '" bumped to the top of Browse!');
-        redirect_to('dashboard.php');
+        redirect_to('dashboard');
     }
 
     if ($action === 'delete_listing') {
         $del = $pdo->prepare("UPDATE products SET status = 'removed' WHERE product_id = ?");
         $del->execute([$productId]);
         set_flash('info', 'Listing "' . $item['title'] . '" has been removed.');
-        redirect_to('dashboard.php');
+        redirect_to('dashboard');
     }
 }
 
@@ -98,9 +98,9 @@ require_once __DIR__ . '/../includes/header.php';
             </p>
         </div>
         <div style="display:flex; gap:0.6rem; flex-wrap:wrap;">
-            <a href="orders.php" class="btn btn-outline">Orders &amp; M-Pesa</a>
-            <a href="messages.php" class="btn btn-outline">Enquiries Inbox</a>
-            <a href="listing_form.php" class="btn btn-accent">+ Sell an Item</a>
+            <a href="orders" class="btn btn-outline">Orders &amp; M-Pesa</a>
+            <a href="messages" class="btn btn-outline">Enquiries Inbox</a>
+            <a href="listing_form" class="btn btn-accent">+ Sell an Item</a>
         </div>
     </div>
 
@@ -134,7 +134,7 @@ require_once __DIR__ . '/../includes/header.php';
             <div class="empty-state">
                 <h3>You have no listings yet</h3>
                 <p>Post textbooks, electronics, hostel items, or services for the Maseno community.</p>
-                <a href="listing_form.php" class="btn btn-primary mt-1">+ Post Your First Item</a>
+                <a href="listing_form" class="btn btn-primary mt-1">+ Post Your First Item</a>
             </div>
         <?php else: ?>
             <div class="table-wrap">
@@ -156,7 +156,7 @@ require_once __DIR__ . '/../includes/header.php';
                                     <div class="table-item">
                                         <img src="<?= e(product_image_url($item['image_path'])) ?>" alt="">
                                         <div>
-                                            <a href="product.php?id=<?= (int)$item['product_id'] ?>" style="font-weight:600; color:var(--text);">
+                                            <a href="product?id=<?= (int)$item['product_id'] ?>" style="font-weight:600; color:var(--text);">
                                                 <?= e($item['title']) ?>
                                             </a>
                                             <div class="text-muted" style="font-size:0.78rem;"><?= e($item['location']) ?> &bull; Qty: <?= max(1, (int)($item['stock_qty'] ?? 1)) ?> &bull; <?= e(time_ago($item['created_at'])) ?></div>
@@ -166,7 +166,7 @@ require_once __DIR__ . '/../includes/header.php';
                                 <td><?= e($item['category_name']) ?></td>
                                 <td><strong><?= format_kes($item['price']) ?></strong></td>
                                 <td>
-                                    <form method="post" action="dashboard.php" class="inline-form">
+                                    <form method="post" action="dashboard" class="inline-form">
                                         <?= csrf_field() ?>
                                         <input type="hidden" name="action" value="update_status">
                                         <input type="hidden" name="product_id" value="<?= (int)$item['product_id'] ?>">
@@ -178,7 +178,7 @@ require_once __DIR__ . '/../includes/header.php';
                                     </form>
                                 </td>
                                 <td>
-                                    <a href="messages.php"><?= (int)$item['inquiry_count'] ?> enquiry(s)</a>
+                                    <a href="messages"><?= (int)$item['inquiry_count'] ?> enquiry(s)</a>
                                 </td>
                                 <td>
                                     <?php
@@ -187,7 +187,7 @@ require_once __DIR__ . '/../includes/header.php';
                                     ?>
                                     <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
                                         <?php if ($item['status'] === 'available'): ?>
-                                            <form method="post" action="dashboard.php" style="margin:0;">
+                                            <form method="post" action="dashboard" style="margin:0;">
                                                 <?= csrf_field() ?>
                                                 <input type="hidden" name="action" value="bump_listing">
                                                 <input type="hidden" name="product_id" value="<?= (int)$item['product_id'] ?>">
@@ -196,8 +196,8 @@ require_once __DIR__ . '/../includes/header.php';
                                                 </button>
                                             </form>
                                         <?php endif; ?>
-                                        <a href="listing_form.php?id=<?= (int)$item['product_id'] ?>" class="btn btn-sm btn-outline">Edit</a>
-                                        <form method="post" action="dashboard.php" data-confirm="Remove this listing from the marketplace?">
+                                        <a href="listing_form?id=<?= (int)$item['product_id'] ?>" class="btn btn-sm btn-outline">Edit</a>
+                                        <form method="post" action="dashboard" data-confirm="Remove this listing from the marketplace?">
                                             <?= csrf_field() ?>
                                             <input type="hidden" name="action" value="delete_listing">
                                             <input type="hidden" name="product_id" value="<?= (int)$item['product_id'] ?>">

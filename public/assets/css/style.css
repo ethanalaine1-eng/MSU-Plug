@@ -674,7 +674,8 @@ img {
    Browse by Category Section
    ========================================================================== */
 .section-block {
-    padding: 2.6rem 0 1rem;
+    padding-top: 2.6rem;
+    padding-bottom: 1rem;
 }
 
 .section-head {
@@ -1462,7 +1463,7 @@ img {
     position: fixed;
     inset: 0;
     background: rgba(15, 25, 20, 0.5);
-    z-index: 200;
+    z-index: 1050;
     place-items: center;
     padding: 1rem;
 }
@@ -2514,6 +2515,10 @@ img {
     color: #ffffff;
 }
 
+.mobile-nav-search {
+    display: none;
+}
+
 .filter-head-row {
     display: flex;
     align-items: center;
@@ -2533,6 +2538,24 @@ img {
 @media (max-width: 980px) {
     .admin-cat-layout {
         grid-template-columns: 1fr;
+    }
+
+    .mobile-nav-search {
+        display: flex;
+        gap: 0.45rem;
+        margin-bottom: 0.5rem;
+    }
+
+    .mobile-nav-search input {
+        flex: 1;
+        min-width: 0;
+        padding: 0.5rem 0.78rem;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        background: var(--surface-soft);
+        font-family: inherit;
+        font-size: 16px;
+        color: var(--text);
     }
 }
 
@@ -2611,7 +2634,8 @@ img {
     }
 
     .section-block {
-        padding: 1.75rem 0 0.75rem;
+        padding-top: 1.75rem;
+        padding-bottom: 0.75rem;
     }
 
     .section-head h2 {
@@ -2779,10 +2803,46 @@ img {
 
     .assistant-panel {
         width: calc(100vw - 24px);
+        max-height: calc(100dvh - 90px);
+        overflow-y: auto;
     }
 
     .assistant-messages {
         max-height: 36dvh;
+    }
+
+    .results-bar {
+        gap: 0.6rem;
+    }
+
+    .results-sort-form {
+        width: 100%;
+        justify-content: space-between;
+    }
+
+    .results-sort-form select {
+        flex: 1;
+        min-width: 0 !important;
+    }
+
+    .trust-popover-card {
+        left: 0;
+        right: auto;
+        width: min(285px, calc(100vw - 32px));
+    }
+
+    .lightbox-nav {
+        width: 36px;
+        height: 36px;
+        font-size: 1.4rem;
+    }
+
+    .lightbox-prev {
+        left: 6px;
+    }
+
+    .lightbox-next {
+        right: 6px;
     }
 
     .back-to-top {
@@ -2809,6 +2869,26 @@ img {
         padding: 1rem;
         max-height: 90dvh;
         overflow-y: auto;
+    }
+}
+
+@media (max-width: 480px) {
+    .price-row {
+        grid-template-columns: 1fr;
+    }
+
+    .header-actions .btn-pill {
+        padding: 0.36rem 0.62rem;
+        font-size: 0.76rem;
+    }
+
+    .hide-xs {
+        display: none;
+    }
+
+    .user-row-left {
+        min-width: 0;
+        width: 100%;
     }
 }
 
@@ -2922,7 +3002,7 @@ img {
     display: none;
     position: fixed;
     inset: 0;
-    z-index: 120;
+    z-index: 1100;
     background: rgba(10, 16, 13, 0.94);
     align-items: center;
     justify-content: center;

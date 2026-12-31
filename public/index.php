@@ -131,7 +131,7 @@ require_once __DIR__ . '/../includes/header.php';
 ?>
 
 <section class="hero-editorial hero-fullbleed">
-    <img class="hero-bg-img" src="assets/img/hero-campus-market.jpg" alt="Maseno University Main Gate">
+    <img class="hero-bg-img" src="assets/img/hero-campus-market.jpg?v=<?= (int)@filemtime(__DIR__ . '/assets/img/hero-campus-market.jpg') ?>" alt="Maseno University Main Gate">
     <div class="hero-scrim" aria-hidden="true"></div>
     <div class="container hero-fullbleed-inner">
         <div class="hero-copy">
@@ -147,7 +147,7 @@ require_once __DIR__ . '/../includes/header.php';
                 Textbooks, laptops, hostel essentials, clothes and food from students near Siriba, Nyawita and Maseno Town.
             </p>
 
-            <form action="index.php#catalog" method="get" class="hero-search-form" role="search">
+            <form action="./#catalog" method="get" class="hero-search-form" role="search">
                 <div class="hero-search-input-wrap">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
                     <input type="search" name="q" value="<?= e($q) ?>" placeholder="What are you looking for?" aria-label="Search marketplace">
@@ -168,20 +168,20 @@ require_once __DIR__ . '/../includes/header.php';
     <div class="section-head">
         <h2>Browse by category</h2>
         <?php if ($category > 0 || $q !== '' || $location !== '' || $condition !== ''): ?>
-            <a href="index.php#catalog" style="font-size:0.88rem; font-weight:600;">Clear all filters &rarr;</a>
+            <a href="./#catalog" style="font-size:0.88rem; font-weight:600;">Clear all filters &rarr;</a>
         <?php else: ?>
             <span class="text-muted" style="font-size:0.88rem;">Select a category to filter Maseno campus listings</span>
         <?php endif; ?>
     </div>
 
     <div class="category-grid">
-        <a href="index.php#catalog" class="cat-tile <?= $category === 0 ? 'active' : '' ?>">
+        <a href="./#catalog" class="cat-tile <?= $category === 0 ? 'active' : '' ?>">
             <span class="cat-tile-icon"><?= category_svg('tag') ?></span>
             <strong>All Listings</strong>
             <small><?= $totalActiveListings ?> active items</small>
         </a>
         <?php foreach ($categories as $cat): ?>
-            <a href="index.php?category=<?= (int)$cat['category_id'] ?><?= $q !== '' ? '&q=' . urlencode($q) : '' ?>#catalog"
+            <a href="./?category=<?= (int)$cat['category_id'] ?><?= $q !== '' ? '&q=' . urlencode($q) : '' ?>#catalog"
                class="cat-tile <?= $category === (int)$cat['category_id'] ? 'active' : '' ?>">
                 <span class="cat-tile-icon"><?= category_svg((string)$cat['icon']) ?></span>
                 <strong><?= e($cat['category_name']) ?></strong>
@@ -213,7 +213,7 @@ require_once __DIR__ . '/../includes/header.php';
                 'status' => $status !== 'active_only' ? $status : null,
                 'sort' => $sort !== 'newest' ? $sort : null,
             ], static fn($v) => $v !== null);
-            $zUrl = 'index.php' . (!empty($zParams) ? '?' . http_build_query($zParams) : '') . '#catalog';
+            $zUrl = './' . (!empty($zParams) ? '?' . http_build_query($zParams) : '') . '#catalog';
         ?>
             <a href="<?= e($zUrl) ?>" class="zone-chip <?= $location === $zVal ? 'active' : '' ?>"><?= e($zLabel) ?></a>
         <?php endforeach; ?>
@@ -239,7 +239,7 @@ require_once __DIR__ . '/../includes/header.php';
                 </button>
             </div>
             <div class="filter-form-body" id="filterFormBody">
-            <form action="index.php#catalog" method="get">
+            <form action="./#catalog" method="get">
                 <div class="form-group">
                     <label for="filterQ">Keyword</label>
                     <input type="text" id="filterQ" name="q" class="form-control" value="<?= e($q) ?>" placeholder="e.g. textbook, laptop, gas">
@@ -305,7 +305,7 @@ require_once __DIR__ . '/../includes/header.php';
 
                 <div style="display:flex; gap:0.5rem;">
                     <button type="submit" class="btn btn-primary" style="flex:1;">Apply Filters</button>
-                    <a href="index.php#catalog" class="btn btn-outline">Reset</a>
+                    <a href="./#catalog" class="btn btn-outline">Reset</a>
                 </div>
             </form>
             </div>
@@ -328,7 +328,7 @@ require_once __DIR__ . '/../includes/header.php';
                         Meet at public campus spots &amp; inspect before paying.
                     </span>
                 </div>
-                <form action="index.php#catalog" method="get" class="results-sort-form" style="display:flex; align-items:center; gap:0.55rem; flex-wrap:wrap;">
+                <form action="./#catalog" method="get" class="results-sort-form" style="display:flex; align-items:center; gap:0.55rem; flex-wrap:wrap;">
                     <button type="button" class="btn btn-outline btn-sm" id="filterToggleBtn" data-toggle-filters data-active-count="<?= $activeFilterCount ?>" aria-expanded="false" aria-controls="filterCard">
                         Filters<?= $activeFilterCount > 0 ? ' (' . $activeFilterCount . ')' : '' ?>
                     </button>
@@ -352,13 +352,13 @@ require_once __DIR__ . '/../includes/header.php';
                 <div class="empty-state">
                     <h3>No matching listings found</h3>
                     <p>Try clearing some filters or searching with broader keywords.</p>
-                    <a href="index.php#catalog" class="btn btn-primary mt-1">View All Listings</a>
+                    <a href="./#catalog" class="btn btn-primary mt-1">View All Listings</a>
                 </div>
             <?php else: ?>
                 <div class="product-grid">
                     <?php foreach ($products as $item): ?>
                         <article class="product-card">
-                            <a href="product.php?id=<?= (int)$item['product_id'] ?>" class="product-thumb">
+                            <a href="product?id=<?= (int)$item['product_id'] ?>" class="product-thumb">
                                 <img src="<?= e(product_image_url($item['image_path'])) ?>" alt="<?= e($item['title']) ?>" loading="lazy">
                                 <span class="badge <?= status_badge_class($item['status']) ?> badge-status">
                                     <?= e($item['status']) ?>
@@ -380,7 +380,7 @@ require_once __DIR__ . '/../includes/header.php';
                                     <span class="product-age"><?= e(time_ago($item['created_at'])) ?></span>
                                 </div>
                                 <h3 class="product-title">
-                                    <a href="product.php?id=<?= (int)$item['product_id'] ?>" style="color:inherit;">
+                                    <a href="product?id=<?= (int)$item['product_id'] ?>" style="color:inherit;">
                                         <?= e($item['title']) ?>
                                     </a>
                                 </h3>
@@ -416,7 +416,7 @@ require_once __DIR__ . '/../includes/header.php';
                         if ($targetPage > 1) {
                             $p['page'] = $targetPage;
                         }
-                        return 'index.php' . (!empty($p) ? '?' . http_build_query($p) : '') . '#resultsGrid';
+                        return './' . (!empty($p) ? '?' . http_build_query($p) : '') . '#resultsGrid';
                     };
                     ?>
                     <nav class="pagination-bar" aria-label="Listings pages">

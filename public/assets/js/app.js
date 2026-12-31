@@ -504,37 +504,37 @@ document.addEventListener('DOMContentLoaded', () => {
         buy: {
             label: 'How to buy safely',
             text: 'Message the seller on-platform, check their Trust Score, and inspect the item in person at a busy campus zone before paying.',
-            links: [{ label: 'Browse Listings', href: 'index.php#catalog' }, { label: 'Safety Rules', href: 'safety.php' }]
+            links: [{ label: 'Browse Listings', href: './#catalog' }, { label: 'Safety Rules', href: 'safety' }]
         },
         sell: {
             label: 'How to sell & upload photos',
             text: 'Click "+ Sell an item", upload up to 4 clear photos (8 MB max each), set your price, and mark the listing Sold only when your stock runs out.',
-            links: [{ label: '+ Sell an item', href: 'listing_form.php' }, { label: 'My Listings', href: 'dashboard.php' }]
+            links: [{ label: '+ Sell an item', href: 'listing_form' }, { label: 'My Listings', href: 'dashboard' }]
         },
         mpesa: {
             label: 'M-Pesa payment & meetup',
             text: 'Pay via on-platform M-Pesa STK Push (unlocks seller phone & 6-digit meetup PIN) or inspect in person first, then pay or log your direct M-Pesa code in Orders.',
-            links: [{ label: 'Go to Orders', href: 'orders.php' }]
+            links: [{ label: 'Go to Orders', href: 'orders' }]
         },
         zones: {
             label: 'Safe campus meetup zones',
             text: 'Recommended daylight spots: Main Gate / Student Center, Siriba Campus, College Campus, Nyawita, Mabungo, or busy Maseno Town stages.',
-            links: [{ label: 'Help & Safety Center', href: 'safety.php' }]
+            links: [{ label: 'Help & Safety Center', href: 'safety' }]
         },
         trust: {
             label: 'Seller Trust Score',
             text: 'Tap any Trust XX/100 pill to see its exact breakdown: confirmed student email, admin seller review, completed M-Pesa orders, verified reviews, and chat response rate.',
-            links: [{ label: 'Safety Guide', href: 'safety.php' }]
+            links: [{ label: 'Safety Guide', href: 'safety' }]
         },
         report: {
             label: 'Report a listing or dispute',
             text: 'Use the "Report Listing" button on any product page or tap WhatsApp Support below with your order or listing ID.',
-            links: [{ label: 'Help Center', href: 'safety.php' }]
+            links: [{ label: 'Help Center', href: 'safety' }]
         },
         account: {
             label: 'Account, login & password',
             text: 'Manage your profile, campus zone, or password from your account profile menu. Need help accessing your account? Reach out on WhatsApp.',
-            links: [{ label: 'My Profile', href: 'profile.php' }, { label: 'Log in', href: 'login.php' }]
+            links: [{ label: 'My Profile', href: 'profile' }, { label: 'Log in', href: 'login' }]
         }
     };
 
@@ -628,7 +628,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     appendAssistantMsg(
                         'bot',
                         'I couldn\'t match that directly. Tap WhatsApp Support below to message our campus team.',
-                        [{ label: 'Visit Help Center', href: 'safety.php' }]
+                        [{ label: 'Visit Help Center', href: 'safety' }]
                     );
                 }
             });
@@ -781,17 +781,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Silent background refresh every 12 seconds (no full-page reload or screen shake)
     // Fetches updated content silently and only updates <main> if actual listing/order/message content changed.
-    const pageName = (window.location.pathname.split('/').pop() || 'index.php').toLowerCase();
+    const rawPageName = (window.location.pathname.split('/').pop() || 'index').toLowerCase();
+    const pageName = rawPageName.replace(/\.php$/, '') || 'index';
     const autoRefreshPages = new Set([
         '',
-        'index.php',
-        'dashboard.php',
-        'orders.php',
-        'admin.php',
-        'product.php',
-        'seller.php',
-        'watchlist.php',
-        'messages.php',
+        'index',
+        'dashboard',
+        'orders',
+        'admin',
+        'product',
+        'seller',
+        'watchlist',
+        'messages',
     ]);
 
     const normalizeMainSignature = (mainEl) => {
@@ -832,7 +833,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
                 if (!resp.ok) return;
                 const finalPath = new URL(resp.url, window.location.origin).pathname.toLowerCase();
-                if (finalPath.endsWith('/login.php') && pageName !== 'login.php') return;
+                if ((finalPath.endsWith('/login') || finalPath.endsWith('/login.php')) && pageName !== 'login') return;
 
                 const html = await resp.text();
                 const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -946,7 +947,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!notifToastStack) return;
         const a = document.createElement('a');
         a.className = 'notif-toast';
-        a.href = item.url || 'orders.php';
+        a.href = item.url || 'orders';
         const strong = document.createElement('strong');
         strong.textContent = item.title || 'MSU Plug Update';
         const span = document.createElement('span');
@@ -997,7 +998,7 @@ document.addEventListener('DOMContentLoaded', () => {
         items.forEach((item) => {
             const a = document.createElement('a');
             a.className = `notif-item notif-type-${item.type || 'order'}`;
-            a.href = item.url || 'orders.php';
+            a.href = item.url || 'orders';
 
             const top = document.createElement('div');
             top.className = 'notif-item-top';

@@ -44,9 +44,8 @@ function get_db(): PDO
                 }
             }
         }
-        $userCount = (int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
         $catCount = (int)$pdo->query('SELECT COUNT(*) FROM categories')->fetchColumn();
-        if ($userCount === 0 || $catCount === 0) {
+        if ($catCount === 0) {
             require_once __DIR__ . '/../database/seed.php';
             seed_database($pdo);
         }

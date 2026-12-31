@@ -27,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!$order) {
         set_flash('error', 'Order not found.');
-        redirect_to('orders.php');
+        redirect_to('orders');
     }
 
     $isSeller = (int)$order['seller_id'] === $userId;
@@ -38,13 +38,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $isMpesaVerifiedPaid = ($order['payment_status'] ?? 'unpaid') === 'paid' && ($order['payment_method'] ?? '') !== 'cash_meetup';
         if (!$isBuyer || $order['status'] !== 'completed' || !$isMpesaVerifiedPaid) {
             set_flash('error', 'Verified reviews are only unlocked for completed M-Pesa paid orders.');
-            redirect_to('orders.php');
+            redirect_to('orders');
         }
         $rating = (int)($_POST['rating'] ?? 0);
         $comment = mb_substr(trim((string)($_POST['comment'] ?? '')), 0, 1000);
         if ($rating < 1 || $rating > 5) {
             set_flash('error', 'Please choose a rating between 1 and 5 stars.');
-            redirect_to('orders.php');
+            redirect_to('orders');
         }
         try {
             $revIns = $pdo->prepare('INSERT INTO reviews (order_id, reviewer_id, seller_id, rating, comment) VALUES (?, ?, ?, ?, ?)');
@@ -53,29 +53,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } catch (Throwable $e) {
             set_flash('warning', 'You have already reviewed this order.');
         }
-        redirect_to('orders.php');
+        redirect_to('orders');
     }
 
     if (!$isSeller && !$isBuyer && !$isAdmin) {
         set_flash('error', 'Permission denied.');
-        redirect_to('orders.php');
+        redirect_to('orders');
     }
 
     if ($action === 'request_cash_payment') {
         if (!$isBuyer || !in_array($order['status'], ['pending', 'confirmed'], true) || ($order['payment_status'] ?? 'unpaid') !== 'unpaid') {
             set_flash('error', 'In-person cash logging is only available on unpaid active orders.');
-            redirect_to('orders.php');
+            redirect_to('orders');
         }
         $pdo->prepare("UPDATE orders SET payment_status = 'pending', payment_method = 'cash_meetup' WHERE order_id = ?")
             ->execute([$orderId]);
         set_flash('info', 'Cash payment logged for Order #' . $orderId . '. Ask the seller to tap Confirm Cash Received at the meetup.');
-        redirect_to('orders.php');
+        redirect_to('orders');
     }
 
     if ($action === 'confirm_cash_payment') {
         if ((!$isSeller && !$isAdmin) || ($order['payment_status'] ?? 'unpaid') !== 'pending' || ($order['payment_method'] ?? '') !== 'cash_meetup') {
             set_flash('error', 'Pending in-person cash payment confirmation not found.');
-            redirect_to('orders.php');
+            redirect_to('orders');
         }
         $decision = (string)($_POST['decision'] ?? 'approve');
         if ($decision === 'approve') {
@@ -96,30 +96,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ->execute([$orderId]);
             set_flash('warning', 'In-person cash claim rejected for Order #' . $orderId . '.');
         }
-        redirect_to('orders.php');
+        redirect_to('orders');
     }
 
     if ($action === 'confirm_meetup') {
         if (!$isBuyer || !in_array($order['status'], ['pending', 'confirmed'], true)) {
             set_flash('error', 'Only the buyer on an active order can confirm the meetup.');
-            redirect_to('orders.php');
+            redirect_to('orders');
         }
         if (($order['payment_status'] ?? 'unpaid') !== 'paid') {
             set_flash('warning', 'Please pay via M-Pesa (or log cash payment) before confirming the meetup.');
-            redirect_to('orders.php');
+            redirect_to('orders');
         }
         $stockRes = complete_order_and_update_stock($pdo, $orderId);
         $stockNote = $stockRes['marked_sold']
             ? ' Listing automatically marked Sold.'
             : ($stockRes['remaining_stock'] > 0 ? " {$stockRes['remaining_stock']} unit(s) left in stock." : '');
         set_flash('success', 'Meetup confirmed! Order #' . $orderId . ' is completed.' . $stockNote);
-        redirect_to('orders.php');
+        redirect_to('orders');
     }
 
     if ($action === 'verify_direct_mpesa') {
         if (!$isSeller && !$isAdmin) {
             set_flash('error', 'Only the seller can verify a direct M-Pesa payment.');
-            redirect_to('orders.php');
+            redirect_to('orders');
         }
         $checkoutId = trim((string)($_POST['checkout_request_id'] ?? ''));
         $decision = (string)($_POST['decision'] ?? 'approve');
@@ -133,7 +133,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (!$txRow) {
             set_flash('warning', 'Pending direct M-Pesa transaction not found.');
-            redirect_to('orders.php');
+            redirect_to('orders');
         }
 
         if ($decision === 'approve') {
@@ -155,7 +155,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             );
             set_flash('warning', 'M-Pesa code ' . $txRow['mpesa_receipt_number'] . ' was rejected. Buyer can resubmit.');
         }
-        redirect_to('orders.php');
+        redirect_to('orders');
     }
 
     $newStatus = (string)($_POST['status'] ?? '');
@@ -165,18 +165,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Paid orders can only be cancelled by an administrator after payment resolution
         if ($newStatus === 'cancelled' && $isPaid && !$isAdmin) {
             set_flash('warning', 'Paid orders require administrator assistance to cancel or refund.');
-            redirect_to('orders.php');
+            redirect_to('orders');
         }
         if ($newStatus === 'completed') {
             if (!$isPaid) {
                 set_flash('warning', 'Orders cannot be marked Completed while unpaid. Have the buyer pay via M-Pesa or log in-person cash first.');
-                redirect_to('orders.php');
+                redirect_to('orders');
             }
             $expectedPin = trim((string)($order['meetup_code'] ?? ''));
             $submittedPin = trim((string)($_POST['meetup_pin'] ?? ''));
             if (!$isAdmin && $expectedPin !== '' && !hash_equals($expectedPin, $submittedPin)) {
                 set_flash('error', 'Enter the buyer\'s 6-digit Meetup PIN to mark this order Completed (or ask the buyer to tap Confirm Meetup Happened).');
-                redirect_to('orders.php');
+                redirect_to('orders');
             }
         }
         $allowed = true;
@@ -202,7 +202,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    redirect_to('orders.php');
+    redirect_to('orders');
 }
 
 $ordersStmt = $pdo->prepare(
@@ -255,15 +255,15 @@ require_once __DIR__ . '/../includes/header.php';
             <h1>Orders &amp; Meetup Reservations</h1>
             <p class="text-muted" style="margin:0.2rem 0 0;">Track campus meetup reservations, M-Pesa payments, and buyer meetup confirmations.</p>
         </div>
-        <a href="index.php#catalog" class="btn btn-outline">Browse Listings</a>
+        <a href="./#catalog" class="btn btn-outline">Browse Listings</a>
     </div>
 
     <?php if ($counts['all'] > 0): ?>
         <div class="order-tabs" role="tablist" aria-label="Filter orders">
-            <a href="orders.php?view=all" class="order-tab <?= $viewFilter === 'all' ? 'active' : '' ?>">All Orders (<?= $counts['all'] ?>)</a>
-            <a href="orders.php?view=active" class="order-tab <?= $viewFilter === 'active' ? 'active' : '' ?>">Active Meetups (<?= $counts['active'] ?>)</a>
-            <a href="orders.php?view=buying" class="order-tab <?= $viewFilter === 'buying' ? 'active' : '' ?>">Buying (<?= $counts['buying'] ?>)</a>
-            <a href="orders.php?view=selling" class="order-tab <?= $viewFilter === 'selling' ? 'active' : '' ?>">Selling (<?= $counts['selling'] ?>)</a>
+            <a href="orders?view=all" class="order-tab <?= $viewFilter === 'all' ? 'active' : '' ?>">All Orders (<?= $counts['all'] ?>)</a>
+            <a href="orders?view=active" class="order-tab <?= $viewFilter === 'active' ? 'active' : '' ?>">Active Meetups (<?= $counts['active'] ?>)</a>
+            <a href="orders?view=buying" class="order-tab <?= $viewFilter === 'buying' ? 'active' : '' ?>">Buying (<?= $counts['buying'] ?>)</a>
+            <a href="orders?view=selling" class="order-tab <?= $viewFilter === 'selling' ? 'active' : '' ?>">Selling (<?= $counts['selling'] ?>)</a>
         </div>
     <?php endif; ?>
 
@@ -271,7 +271,7 @@ require_once __DIR__ . '/../includes/header.php';
         <div class="empty-state">
             <h3>No orders or reservations yet</h3>
             <p>Reserve an item from any listing page to coordinate pickup at a Maseno campus zone.</p>
-            <a href="index.php#catalog" class="btn btn-primary mt-1">Explore Marketplace</a>
+            <a href="./#catalog" class="btn btn-primary mt-1">Explore Marketplace</a>
         </div>
     <?php else: ?>
         <div class="card">
@@ -299,7 +299,7 @@ require_once __DIR__ . '/../includes/header.php';
                                     <div class="table-item">
                                         <img src="<?= e(product_image_url($ord['image_path'])) ?>" alt="">
                                         <div>
-                                            <a href="product.php?id=<?= (int)$ord['product_id'] ?>" style="font-weight:600; color:var(--text);">
+                                            <a href="product?id=<?= (int)$ord['product_id'] ?>" style="font-weight:600; color:var(--text);">
                                                 <?= e($ord['product_title']) ?>
                                             </a>
                                             <div class="text-muted" style="font-size:0.77rem;">
@@ -345,7 +345,7 @@ require_once __DIR__ . '/../includes/header.php';
                                 <td>
                                     <div style="display:flex; gap:0.4rem; flex-wrap:wrap; align-items:center;">
                                         <?php if (($iAmSeller || $user['role'] === 'admin') && !empty($ord['pending_direct_checkout'])): ?>
-                                            <form method="post" action="orders.php" style="display:inline-flex; gap:0.35rem; flex-wrap:wrap;">
+                                            <form method="post" action="orders" style="display:inline-flex; gap:0.35rem; flex-wrap:wrap;">
                                                 <?= csrf_field() ?>
                                                 <input type="hidden" name="action" value="verify_direct_mpesa">
                                                 <input type="hidden" name="order_id" value="<?= (int)$ord['order_id'] ?>">
@@ -355,7 +355,7 @@ require_once __DIR__ . '/../includes/header.php';
                                             </form>
                                         <?php endif; ?>
                                         <?php if (($iAmSeller || $user['role'] === 'admin') && $paySt === 'pending' && $payMethod === 'cash_meetup'): ?>
-                                            <form method="post" action="orders.php" style="display:inline-flex; gap:0.35rem; flex-wrap:wrap;">
+                                            <form method="post" action="orders" style="display:inline-flex; gap:0.35rem; flex-wrap:wrap;">
                                                 <?= csrf_field() ?>
                                                 <input type="hidden" name="action" value="confirm_cash_payment">
                                                 <input type="hidden" name="order_id" value="<?= (int)$ord['order_id'] ?>">
@@ -364,11 +364,11 @@ require_once __DIR__ . '/../includes/header.php';
                                             </form>
                                         <?php endif; ?>
                                         <?php if ($iAmBuyer && in_array($ord['status'], ['pending', 'confirmed'], true) && $paySt !== 'paid'): ?>
-                                            <a href="mpesa_pay.php?order_id=<?= (int)$ord['order_id'] ?>" class="btn btn-sm btn-accent">
+                                            <a href="mpesa_pay?order_id=<?= (int)$ord['order_id'] ?>" class="btn btn-sm btn-accent">
                                                 <?= $paySt === 'pending' && $payMethod !== 'cash_meetup' ? 'Complete M-Pesa' : 'Pay with M-Pesa' ?>
                                             </a>
                                             <?php if ($paySt === 'unpaid'): ?>
-                                                <form method="post" action="orders.php" style="display:inline;" data-confirm="Log that you paid cash in person at the meetup? Note: Cash deals do not unlock seller Trust Score points or star reviews.">
+                                                <form method="post" action="orders" style="display:inline;" data-confirm="Log that you paid cash in person at the meetup? Note: Cash deals do not unlock seller Trust Score points or star reviews.">
                                                     <?= csrf_field() ?>
                                                     <input type="hidden" name="action" value="request_cash_payment">
                                                     <input type="hidden" name="order_id" value="<?= (int)$ord['order_id'] ?>">
@@ -377,7 +377,7 @@ require_once __DIR__ . '/../includes/header.php';
                                             <?php endif; ?>
                                         <?php endif; ?>
                                         <?php if ($iAmBuyer && in_array($ord['status'], ['pending', 'confirmed'], true) && $paySt === 'paid'): ?>
-                                            <form method="post" action="orders.php" style="display:inline;">
+                                            <form method="post" action="orders" style="display:inline;">
                                                 <?= csrf_field() ?>
                                                 <input type="hidden" name="action" value="confirm_meetup">
                                                 <input type="hidden" name="order_id" value="<?= (int)$ord['order_id'] ?>">
@@ -385,7 +385,7 @@ require_once __DIR__ . '/../includes/header.php';
                                             </form>
                                         <?php endif; ?>
                                         <?php if (in_array($ord['status'], ['pending', 'confirmed'], true)): ?>
-                                            <form method="post" action="orders.php" style="display:inline-flex; gap:0.35rem; flex-wrap:wrap; align-items:center;">
+                                            <form method="post" action="orders" style="display:inline-flex; gap:0.35rem; flex-wrap:wrap; align-items:center;">
                                                 <?= csrf_field() ?>
                                                 <input type="hidden" name="action" value="update_status">
                                                 <input type="hidden" name="order_id" value="<?= (int)$ord['order_id'] ?>">
@@ -418,7 +418,7 @@ require_once __DIR__ . '/../includes/header.php';
                                                             <button type="button" class="alert-close" data-close-modal>&times;</button>
                                                         </div>
                                                         <p class="text-muted" style="font-size:0.85rem;">Item: <?= e($ord['product_title']) ?></p>
-                                                        <form method="post" action="orders.php">
+                                                        <form method="post" action="orders">
                                                             <?= csrf_field() ?>
                                                             <input type="hidden" name="action" value="leave_review">
                                                             <input type="hidden" name="order_id" value="<?= (int)$ord['order_id'] ?>">

@@ -29,7 +29,7 @@ $order = $stmt->fetch();
 if (!$order || ((int)$order['buyer_id'] !== $userId && $user['role'] !== 'admin')) {
     http_response_code(404);
     set_flash('error', 'Order not found or access denied.');
-    redirect_to('orders.php');
+    redirect_to('orders');
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -39,11 +39,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'initiate_stk') {
         if (!in_array($order['status'], ['pending', 'confirmed'], true)) {
             set_flash('error', 'Cannot initiate payment for a cancelled or completed order.');
-            redirect_to('orders.php');
+            redirect_to('orders');
         }
         if (($order['payment_status'] ?? 'unpaid') === 'paid') {
             set_flash('info', 'This order is already paid.');
-            redirect_to('mpesa_pay.php?order_id=' . $orderId);
+            redirect_to('mpesa_pay?order_id=' . $orderId);
         }
 
         $phone = trim((string)($_POST['phone_number'] ?? ''));
@@ -53,7 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             set_flash('success', $res['message']);
         }
-        redirect_to('mpesa_pay.php?order_id=' . $orderId);
+        redirect_to('mpesa_pay?order_id=' . $orderId);
     }
 
     if ($action === 'simulate_callback') {
@@ -74,23 +74,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 set_flash('warning', 'M-Pesa payment was cancelled.');
             }
         }
-        redirect_to('mpesa_pay.php?order_id=' . $orderId);
+        redirect_to('mpesa_pay?order_id=' . $orderId);
     }
 
     if ($action === 'submit_direct_code') {
         if (!in_array($order['status'], ['pending', 'confirmed'], true)) {
             set_flash('error', 'Cannot log payment for a cancelled or completed order.');
-            redirect_to('orders.php');
+            redirect_to('orders');
         }
         if (($order['payment_status'] ?? 'unpaid') === 'paid') {
             set_flash('info', 'This order is already paid.');
-            redirect_to('mpesa_pay.php?order_id=' . $orderId);
+            redirect_to('mpesa_pay?order_id=' . $orderId);
         }
         $payerPhone = trim((string)($_POST['payer_phone'] ?? ''));
         $mpesaCode = trim((string)($_POST['mpesa_code'] ?? ''));
         $res = mpesa_submit_direct_code($pdo, $order, $payerPhone, $mpesaCode);
         set_flash($res['ok'] ? 'success' : 'error', $res['ok'] ? $res['message'] : $res['error']);
-        redirect_to('mpesa_pay.php?order_id=' . $orderId);
+        redirect_to('mpesa_pay?order_id=' . $orderId);
     }
 }
 
@@ -115,7 +115,7 @@ require_once __DIR__ . '/../includes/header.php';
                 Mode: <strong><?= $isLiveMode ? 'Safaricom Daraja (' . e(ucfirst(MPESA_MODE)) . ')' : 'Local STK Sandbox Simulator' ?></strong>
             </p>
         </div>
-        <a href="orders.php" class="btn btn-outline">&larr; Back to Orders</a>
+        <a href="orders" class="btn btn-outline">&larr; Back to Orders</a>
     </div>
 
     <div class="card mb-2">
@@ -155,7 +155,7 @@ require_once __DIR__ . '/../includes/header.php';
             <p class="text-muted" style="margin:0 0 0.75rem; font-size:0.86rem;">
                 Seller Phone Unlocked: <strong><?= e_pii($order['seller_phone']) ?></strong>
             </p>
-            <a href="orders.php" class="btn btn-primary">View Order Details</a>
+            <a href="orders" class="btn btn-primary">View Order Details</a>
         </div>
 
     <?php elseif ($latestTx && $latestTx['status'] === 'pending' && $latestTx['mode'] === 'direct_send'): ?>
@@ -172,7 +172,7 @@ require_once __DIR__ . '/../includes/header.php';
             <p class="text-muted" style="margin:0 0 1rem; font-size:0.86rem;">
                 The seller will verify the M-Pesa SMS on their phone and confirm your order from their Orders page.
             </p>
-            <a href="orders.php" class="btn btn-primary">Go to My Orders</a>
+            <a href="orders" class="btn btn-primary">Go to My Orders</a>
         </div>
 
     <?php elseif ($latestTx && $latestTx['status'] === 'pending'): ?>
@@ -190,7 +190,7 @@ require_once __DIR__ . '/../includes/header.php';
                 <div class="safety-box" style="background:#f0fdf4; border-color:#bbf7d0; color:#14532d; margin-bottom:1rem;">
                     <strong>M-Pesa STK Phone Prompt (Sandbox Simulation)</strong><br>
                     <em>&ldquo;Pay MSU Plug <?= format_kes($latestTx['amount']) ?> for Order #<?= $orderId ?>? Enter M-Pesa PIN.&rdquo;</em>
-                    <form method="post" action="mpesa_pay.php?order_id=<?= $orderId ?>" style="display:flex; gap:0.6rem; flex-wrap:wrap; margin-top:0.85rem;">
+                    <form method="post" action="mpesa_pay?order_id=<?= $orderId ?>" style="display:flex; gap:0.6rem; flex-wrap:wrap; margin-top:0.85rem;">
                         <?= csrf_field() ?>
                         <input type="hidden" name="action" value="simulate_callback">
                         <input type="hidden" name="checkout_request_id" value="<?= e($latestTx['checkout_request_id']) ?>">
@@ -200,7 +200,7 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
             <?php else: ?>
                 <p style="font-size:0.9rem;" id="mpesaPollStatus">Check your phone and enter your M-Pesa PIN. This page updates automatically once Safaricom confirms...</p>
-                <a href="mpesa_pay.php?order_id=<?= $orderId ?>" class="btn btn-outline">Check Status Now</a>
+                <a href="mpesa_pay?order_id=<?= $orderId ?>" class="btn btn-outline">Check Status Now</a>
             <?php endif; ?>
         </div>
 
@@ -214,7 +214,7 @@ require_once __DIR__ . '/../includes/header.php';
         <div class="card">
             <h2 style="margin-top:0; font-size:1.15rem;">Pay with M-Pesa STK Push (<?= $isLiveMode ? e(ucfirst(MPESA_MODE)) : 'Simulator' ?>)</h2>
 
-            <form method="post" action="mpesa_pay.php?order_id=<?= $orderId ?>">
+            <form method="post" action="mpesa_pay?order_id=<?= $orderId ?>">
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="initiate_stk">
                 <input type="hidden" name="order_id" value="<?= $orderId ?>">
@@ -236,7 +236,7 @@ require_once __DIR__ . '/../includes/header.php';
             <p class="text-muted" style="font-size:0.86rem; margin-top:0;">
                 If you sent M-Pesa directly to the seller during inspection, paste your confirmation code below so your order is verified for Trust Score &amp; Seller Reviews.
             </p>
-            <form method="post" action="mpesa_pay.php?order_id=<?= $orderId ?>">
+            <form method="post" action="mpesa_pay?order_id=<?= $orderId ?>">
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="submit_direct_code">
                 <input type="hidden" name="order_id" value="<?= $orderId ?>">

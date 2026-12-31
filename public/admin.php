@@ -137,7 +137,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->prepare('UPDATE inquiries SET status = ? WHERE inquiry_id = ?')->execute([$newInqStatus, $inqId]);
             set_flash('success', 'Conversation #' . $inqId . ' marked as ' . $newInqStatus . '.');
         }
-        redirect_to('admin.php?tab=conversations&view=' . $inqId);
+        redirect_to('admin?tab=conversations&view=' . $inqId);
     }
 
     if ($action === 'add_category') {
@@ -153,7 +153,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    redirect_to('admin.php?tab=' . urlencode($redirectTab));
+    redirect_to('admin?tab=' . urlencode($redirectTab));
 }
 
 // Summary Metrics
@@ -366,13 +366,13 @@ require_once __DIR__ . '/../includes/header.php';
 
     <!-- Navigation Pill Tabs -->
     <div class="tabs" role="tablist">
-        <a href="admin.php?tab=users" class="tab-btn <?= $tab === 'users' ? 'active' : '' ?>">Users</a>
-        <a href="admin.php?tab=listings" class="tab-btn <?= $tab === 'listings' ? 'active' : '' ?>">Listings</a>
-        <a href="admin.php?tab=categories" class="tab-btn <?= $tab === 'categories' ? 'active' : '' ?>">Categories</a>
-        <a href="admin.php?tab=reports" class="tab-btn <?= $tab === 'reports' ? 'active' : '' ?>">Reports &amp; flags</a>
-        <a href="admin.php?tab=orders" class="tab-btn <?= $tab === 'orders' ? 'active' : '' ?>">All orders</a>
-        <a href="admin.php?tab=payments" class="tab-btn <?= $tab === 'payments' ? 'active' : '' ?>">M-Pesa payments</a>
-        <a href="admin.php?tab=conversations" class="tab-btn <?= $tab === 'conversations' ? 'active' : '' ?>">Conversations</a>
+        <a href="admin?tab=users" class="tab-btn <?= $tab === 'users' ? 'active' : '' ?>">Users</a>
+        <a href="admin?tab=listings" class="tab-btn <?= $tab === 'listings' ? 'active' : '' ?>">Listings</a>
+        <a href="admin?tab=categories" class="tab-btn <?= $tab === 'categories' ? 'active' : '' ?>">Categories</a>
+        <a href="admin?tab=reports" class="tab-btn <?= $tab === 'reports' ? 'active' : '' ?>">Reports &amp; flags</a>
+        <a href="admin?tab=orders" class="tab-btn <?= $tab === 'orders' ? 'active' : '' ?>">All orders</a>
+        <a href="admin?tab=payments" class="tab-btn <?= $tab === 'payments' ? 'active' : '' ?>">M-Pesa payments</a>
+        <a href="admin?tab=conversations" class="tab-btn <?= $tab === 'conversations' ? 'active' : '' ?>">Conversations</a>
     </div>
 
     <?php if ($tab === 'users'): ?>
@@ -406,7 +406,7 @@ require_once __DIR__ . '/../includes/header.php';
                                     <td class="text-muted" style="font-size:0.84rem;"><?= !empty($vr['notes']) ? e($vr['notes']) : 'No extra notes' ?></td>
                                     <td class="text-muted" style="font-size:0.82rem;"><?= e(time_ago((string)$vr['created_at'])) ?></td>
                                     <td>
-                                        <form method="post" action="admin.php" style="display:flex; gap:0.4rem; flex-wrap:wrap; margin:0;">
+                                        <form method="post" action="admin" style="display:flex; gap:0.4rem; flex-wrap:wrap; margin:0;">
                                             <?= csrf_field() ?>
                                             <input type="hidden" name="tab" value="users">
                                             <input type="hidden" name="action" value="review_verification_request">
@@ -456,7 +456,7 @@ require_once __DIR__ . '/../includes/header.php';
                         <?php if ($isSelf): ?>
                             <button type="button" class="btn-pill-outline" disabled>Unverify</button>
                         <?php else: ?>
-                            <form method="post" action="admin.php" class="inline-form">
+                            <form method="post" action="admin" class="inline-form">
                                 <?= csrf_field() ?>
                                 <input type="hidden" name="tab" value="users">
                                 <input type="hidden" name="action" value="toggle_verify">
@@ -467,7 +467,7 @@ require_once __DIR__ . '/../includes/header.php';
                                 </button>
                             </form>
 
-                            <form method="post" action="admin.php" class="inline-form">
+                            <form method="post" action="admin" class="inline-form">
                                 <?= csrf_field() ?>
                                 <input type="hidden" name="tab" value="users">
                                 <input type="hidden" name="action" value="toggle_user_status">
@@ -478,7 +478,7 @@ require_once __DIR__ . '/../includes/header.php';
                                 </button>
                             </form>
 
-                            <form method="post" action="admin.php" class="inline-form">
+                            <form method="post" action="admin" class="inline-form">
                                 <?= csrf_field() ?>
                                 <input type="hidden" name="tab" value="users">
                                 <input type="hidden" name="action" value="toggle_admin_role">
@@ -489,7 +489,7 @@ require_once __DIR__ . '/../includes/header.php';
                                 </button>
                             </form>
 
-                            <form method="post" action="admin.php" class="inline-form" data-confirm-prefix="Permanently delete account for " data-confirm-target="<?= e_pii($u['full_name']) ?>">
+                            <form method="post" action="admin" class="inline-form" data-confirm-prefix="Permanently delete account for " data-confirm-target="<?= e_pii($u['full_name']) ?>">
                                 <?= csrf_field() ?>
                                 <input type="hidden" name="tab" value="users">
                                 <input type="hidden" name="action" value="delete_user">
@@ -520,13 +520,13 @@ require_once __DIR__ . '/../includes/header.php';
                     <tbody>
                         <?php foreach ($allProducts as $p): ?>
                             <tr>
-                                <td><a href="product.php?id=<?= (int)$p['product_id'] ?>" style="font-weight:600;"><?= e($p['title']) ?></a></td>
+                                <td><a href="product?id=<?= (int)$p['product_id'] ?>" style="font-weight:600;"><?= e($p['title']) ?></a></td>
                                 <td><?= e_pii($p['seller_name']) ?></td>
                                 <td><?= e($p['category_name']) ?></td>
                                 <td><?= format_kes($p['price']) ?></td>
                                 <td><span class="badge <?= status_badge_class($p['status']) ?>"><?= e($p['status']) ?></span></td>
                                 <td>
-                                    <form method="post" action="admin.php" class="inline-form">
+                                    <form method="post" action="admin" class="inline-form">
                                         <?= csrf_field() ?>
                                         <input type="hidden" name="tab" value="listings">
                                         <input type="hidden" name="action" value="moderate_product">
@@ -567,7 +567,7 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
             <div class="card">
                 <h2 style="margin-top:0; font-size:1.15rem;">Add New Category</h2>
-                <form method="post" action="admin.php">
+                <form method="post" action="admin">
                     <?= csrf_field() ?>
                     <input type="hidden" name="tab" value="categories">
                     <input type="hidden" name="action" value="add_category">
@@ -605,7 +605,7 @@ require_once __DIR__ . '/../includes/header.php';
                             <?php foreach ($reports as $rep): ?>
                                 <tr>
                                     <td>
-                                        <a href="product.php?id=<?= (int)$rep['product_id'] ?>" style="font-weight:600;"><?= e($rep['product_title']) ?></a>
+                                        <a href="product?id=<?= (int)$rep['product_id'] ?>" style="font-weight:600;"><?= e($rep['product_title']) ?></a>
                                         <div class="text-muted" style="font-size:0.78rem;">Listing: <?= e($rep['product_status']) ?></div>
                                         <?php if (!empty($rep['reported_user_id']) && !empty($rep['reported_user_name'])): ?>
                                             <div style="margin-top:0.2rem; font-size:0.78rem;">
@@ -623,7 +623,7 @@ require_once __DIR__ . '/../includes/header.php';
                                     </td>
                                     <td><span class="badge <?= status_badge_class($rep['status']) ?>"><?= e($rep['status']) ?></span></td>
                                     <td>
-                                        <form method="post" action="admin.php" style="display:flex; gap:0.35rem; flex-wrap:wrap;">
+                                        <form method="post" action="admin" style="display:flex; gap:0.35rem; flex-wrap:wrap;">
                                             <?= csrf_field() ?>
                                             <input type="hidden" name="tab" value="reports">
                                             <input type="hidden" name="action" value="resolve_report">
@@ -671,13 +671,13 @@ require_once __DIR__ . '/../includes/header.php';
                             <?php foreach ($allOrders as $ord): ?>
                                 <tr>
                                     <td>#<?= (int)$ord['order_id'] ?></td>
-                                    <td><a href="product.php?id=<?= (int)$ord['product_id'] ?>"><?= e($ord['product_title']) ?></a></td>
+                                    <td><a href="product?id=<?= (int)$ord['product_id'] ?>"><?= e($ord['product_title']) ?></a></td>
                                     <td><?= e_pii($ord['buyer_name']) ?></td>
                                     <td><?= e_pii($ord['seller_name']) ?></td>
                                     <td><strong><?= format_kes($ord['agreed_price']) ?></strong></td>
                                     <td><?= e($ord['meetup_location']) ?></td>
                                     <td>
-                                        <form method="post" action="admin.php" class="inline-form">
+                                        <form method="post" action="admin" class="inline-form">
                                             <?= csrf_field() ?>
                                             <input type="hidden" name="tab" value="orders">
                                             <input type="hidden" name="action" value="update_order_status">
@@ -725,7 +725,7 @@ require_once __DIR__ . '/../includes/header.php';
                                     </td>
                                     <td>
                                         Order #<?= (int)$tx['order_id'] ?> &bull;
-                                        <a href="product.php?id=<?= (int)$tx['product_id'] ?>"><?= e($tx['product_title']) ?></a>
+                                        <a href="product?id=<?= (int)$tx['product_id'] ?>"><?= e($tx['product_title']) ?></a>
                                     </td>
                                     <td><?= e_pii($tx['buyer_name']) ?></td>
                                     <td><?= e(mask_mpesa_phone($tx['phone_number'])) ?></td>
@@ -747,7 +747,7 @@ require_once __DIR__ . '/../includes/header.php';
                     <div>
                         <h2 style="margin:0; font-size:1.12rem;">
                             Conversation #<?= (int)$viewConversation['inquiry_id'] ?> &mdash;
-                            <a href="product.php?id=<?= (int)$viewConversation['product_id'] ?>"><?= e($viewConversation['product_title']) ?></a>
+                            <a href="product?id=<?= (int)$viewConversation['product_id'] ?>"><?= e($viewConversation['product_title']) ?></a>
                         </h2>
                         <div class="text-muted" style="font-size:0.84rem; margin-top:0.2rem;">
                             Buyer: <strong><?= e_pii($viewConversation['buyer_name']) ?></strong> &bull;
@@ -757,7 +757,7 @@ require_once __DIR__ . '/../includes/header.php';
                     </div>
                     <div style="display:flex; gap:0.45rem; flex-wrap:wrap; align-items:center;">
                         <?php if ($viewConversation['status'] !== 'closed'): ?>
-                            <form method="post" action="admin.php" style="margin:0;">
+                            <form method="post" action="admin" style="margin:0;">
                                 <?= csrf_field() ?>
                                 <input type="hidden" name="tab" value="conversations">
                                 <input type="hidden" name="action" value="admin_close_inquiry">
@@ -766,7 +766,7 @@ require_once __DIR__ . '/../includes/header.php';
                                 <button type="submit" class="btn btn-sm btn-outline">Close Thread</button>
                             </form>
                         <?php else: ?>
-                            <form method="post" action="admin.php" style="margin:0;">
+                            <form method="post" action="admin" style="margin:0;">
                                 <?= csrf_field() ?>
                                 <input type="hidden" name="tab" value="conversations">
                                 <input type="hidden" name="action" value="admin_close_inquiry">
@@ -775,7 +775,7 @@ require_once __DIR__ . '/../includes/header.php';
                                 <button type="submit" class="btn btn-sm btn-outline">Reopen Thread</button>
                             </form>
                         <?php endif; ?>
-                        <a href="admin.php?tab=conversations" class="btn btn-sm btn-primary">&times; Close Viewer</a>
+                        <a href="admin?tab=conversations" class="btn btn-sm btn-primary">&times; Close Viewer</a>
                     </div>
                 </div>
 
@@ -819,19 +819,19 @@ require_once __DIR__ . '/../includes/header.php';
                         <tbody>
                             <?php foreach ($allConversations as $conv): ?>
                                 <tr>
-                                    <td><a href="product.php?id=<?= (int)$conv['product_id'] ?>" style="font-weight:600;"><?= e($conv['product_title']) ?></a></td>
+                                    <td><a href="product?id=<?= (int)$conv['product_id'] ?>" style="font-weight:600;"><?= e($conv['product_title']) ?></a></td>
                                     <td><?= e_pii($conv['buyer_name']) ?></td>
                                     <td><?= e_pii($conv['seller_name']) ?></td>
                                     <td class="text-muted" style="max-width:300px;"><?= e($conv['message']) ?></td>
                                     <td><?= (int)$conv['msg_count'] ?></td>
                                     <td>
-                                        <a href="admin.php?tab=conversations&amp;view=<?= (int)$conv['inquiry_id'] ?>"
+                                        <a href="admin?tab=conversations&amp;view=<?= (int)$conv['inquiry_id'] ?>"
                                            class="badge <?= status_badge_class($conv['status']) ?>"
                                            title="Open conversation transcript"
                                            style="text-decoration:none;"><?= e($conv['status']) ?></a>
                                     </td>
                                     <td>
-                                        <a href="admin.php?tab=conversations&amp;view=<?= (int)$conv['inquiry_id'] ?>"
+                                        <a href="admin?tab=conversations&amp;view=<?= (int)$conv['inquiry_id'] ?>"
                                            class="btn btn-sm btn-outline">View Chat</a>
                                     </td>
                                 </tr>

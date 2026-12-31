@@ -122,7 +122,10 @@ function sanitize_local_redirect(?string $target, string $fallback = 'index.php'
     }
 
     $path = ltrim($parts['path'] ?? '', '/');
-    if ($path === '' || !preg_match('/^[a-zA-Z0-9_\-\/]+\.php$/', $path)) {
+    if ($path === '') {
+        return isset($parts['query']) ? ('./?' . $parts['query']) : './';
+    }
+    if (str_contains($path, '..') || !preg_match('/^[a-zA-Z0-9_\-\/]+(?:\.php)?$/', $path)) {
         return $fallback;
     }
 
@@ -322,7 +325,7 @@ function verify_csrf(): void
     $token = $_POST['csrf_token'] ?? '';
     if (!is_string($token) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $token)) {
         set_flash('error', 'Your session expired or cookies were blocked. Please try again.');
-        $safeTarget = sanitize_local_redirect($_SERVER['HTTP_REFERER'] ?? 'index.php', 'index.php');
+        $safeTarget = sanitize_local_redirect($_SERVER['HTTP_REFERER'] ?? './', './');
         if (session_status() === PHP_SESSION_ACTIVE) {
             session_write_close();
         }
@@ -411,12 +414,12 @@ function consume_flashes(): array
     return $flashes;
 }
 
-function require_login(string $redirect = 'login.php'): array
+function require_login(string $redirect = 'login'): array
 {
     $user = current_user();
     if (!$user) {
         set_flash('warning', 'Please log in to continue.');
-        $safeNext = sanitize_local_redirect($_SERVER['REQUEST_URI'] ?? 'index.php', 'index.php');
+        $safeNext = sanitize_local_redirect($_SERVER['REQUEST_URI'] ?? './', './');
         header('Location: ' . $redirect . '?next=' . urlencode($safeNext));
         exit;
     }
@@ -429,7 +432,7 @@ function require_role(array $allowedRoles): array
     if (!in_array($user['role'], $allowedRoles, true)) {
         http_response_code(403);
         set_flash('error', 'You do not have permission to access that page.');
-        header('Location: index.php');
+        header('Location: ./');
         exit;
     }
     return $user;

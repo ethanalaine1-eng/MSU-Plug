@@ -12,7 +12,7 @@ require_once __DIR__ . '/../includes/mailer.php';
 
 $pdo = get_db();
 if (current_user()) {
-    redirect_to('index.php');
+    redirect_to('./');
 }
 
 $pendingUserId = (int)($_SESSION['pending_reset_user_id'] ?? 0);
@@ -39,7 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'change_email') {
         unset($_SESSION['pending_reset_user_id'], $_SESSION['sim_reset_code'], $_SESSION['last_reset_resend_at']);
-        redirect_to('forgot_password.php');
+        redirect_to('forgot_password');
     } elseif ($action === 'request_reset') {
         $emailVal = trim((string)($_POST['email'] ?? ''));
         if (!filter_var($emailVal, FILTER_VALIDATE_EMAIL)) {
@@ -71,12 +71,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     set_flash($res['ok'] ? 'info' : 'warning', $res['ok']
                         ? 'If an active account matches that email, we sent a 6-digit password reset code.'
                         : ('Could not send reset email: ' . ($res['error'] ?? 'check mail settings')));
-                    redirect_to('forgot_password.php');
+                    redirect_to('forgot_password');
                 }
 
                 // Do not reveal whether the email exists
                 set_flash('info', 'If an active account matches that email, a 6-digit password reset code has been sent.');
-                redirect_to('forgot_password.php');
+                redirect_to('forgot_password');
             }
         }
     } elseif ($action === 'resend_code' && $pendingUser) {
@@ -101,7 +101,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             set_flash($res['ok'] ? 'success' : 'error', $res['ok']
                 ? 'A fresh 6-digit reset code has been sent to your email.'
                 : ('Could not resend email: ' . ($res['error'] ?? 'check mail configuration.')));
-            redirect_to('forgot_password.php');
+            redirect_to('forgot_password');
         }
     } elseif ($action === 'reset_password' && $pendingUser) {
         $code = trim((string)($_POST['code'] ?? ''));
@@ -118,7 +118,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 clear_login_rate_limit($pdo, pii_decrypt($pendingUser['email']), $clientIp);
                 unset($_SESSION['pending_reset_user_id'], $_SESSION['sim_reset_code'], $_SESSION['last_reset_resend_at']);
                 set_flash('success', 'Your password has been reset! You can now log in with your new password.');
-                redirect_to('login.php');
+                redirect_to('login');
             }
         }
     }
@@ -152,7 +152,7 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
             <?php endif; ?>
 
-            <form method="post" action="forgot_password.php">
+            <form method="post" action="forgot_password">
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="reset_password">
 
@@ -186,12 +186,12 @@ require_once __DIR__ . '/../includes/header.php';
             </form>
 
             <div style="display:flex; justify-content:center; gap:0.6rem; flex-wrap:wrap;" class="mt-2">
-                <form method="post" action="forgot_password.php" style="margin:0;">
+                <form method="post" action="forgot_password" style="margin:0;">
                     <?= csrf_field() ?>
                     <input type="hidden" name="action" value="resend_code">
                     <button type="submit" class="btn btn-outline btn-sm">Resend Code</button>
                 </form>
-                <form method="post" action="forgot_password.php" style="margin:0;">
+                <form method="post" action="forgot_password" style="margin:0;">
                     <?= csrf_field() ?>
                     <input type="hidden" name="action" value="change_email">
                     <button type="submit" class="btn btn-outline btn-sm">Use Another Email</button>
@@ -201,7 +201,7 @@ require_once __DIR__ . '/../includes/header.php';
             <p class="text-muted" style="margin-top:0;">
                 Enter the email address for your MSU Plug account and we&rsquo;ll send a 6-digit password reset code.
             </p>
-            <form method="post" action="forgot_password.php">
+            <form method="post" action="forgot_password">
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="request_reset">
                 <div class="form-group">
@@ -213,7 +213,7 @@ require_once __DIR__ . '/../includes/header.php';
         <?php endif; ?>
 
         <p class="mt-2" style="text-align:center; font-size:0.88rem; margin-bottom:0;">
-            <a href="login.php">&larr; Back to Log in</a>
+            <a href="login">&larr; Back to Log in</a>
         </p>
     </div>
 </div>

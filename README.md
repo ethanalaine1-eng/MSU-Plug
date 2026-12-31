@@ -14,7 +14,7 @@ Run from the project folder in PowerShell:
 ```powershell
 .\start.ps1
 ```
-Open `http://127.0.0.1:8080`. On first run, `database/maseno_marketplace.sqlite` is created and seeded with the 7 categories and admin account.
+Open `http://127.0.0.1:8080`. On first run, `database/maseno_marketplace.sqlite` is created and seeded with the 7 categories (zero hardcoded accounts; the first account you register becomes the Platform Administrator).
 
 ## Hosting on InfinityFree / Apache / MySQL
 1. Upload the project files into `htdocs/` (root `index.php` routes to `public/index.php`).

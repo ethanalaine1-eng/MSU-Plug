@@ -60,7 +60,7 @@ $supportTopics = [
                 <a href="<?= e(SUPPORT_WHATSAPP_URL) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
                     Chat on WhatsApp Now
                 </a>
-                <a href="orders.php" class="btn btn-outline">Check My Orders</a>
+                <a href="orders" class="btn btn-outline">Check My Orders</a>
             </div>
         </div>
 

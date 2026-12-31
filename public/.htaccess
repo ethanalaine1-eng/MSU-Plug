@@ -1,0 +1,22 @@
+Options -Indexes -MultiViews
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Redirect explicit GET/HEAD /index.php or /*.php (except api/) to clean extensionless URLs (never redirect POST)
+    RewriteCond %{THE_REQUEST} !/api/ [NC]
+    RewriteCond %{THE_REQUEST} ^(GET|HEAD)\s/+([^\s?]*?/)?index\.php[\s?] [NC]
+    RewriteCond %{REQUEST_URI} ^(.*)/index\.php$ [NC]
+    RewriteRule ^ %1/ [R=301,L]
+
+    RewriteCond %{THE_REQUEST} !/api/ [NC]
+    RewriteCond %{THE_REQUEST} ^(GET|HEAD)\s/+([^\s?]+)\.php[\s?] [NC]
+    RewriteCond %{REQUEST_URI} ^(.+)\.php$ [NC]
+    RewriteRule ^ %1 [R=301,L]
+
+    # Internally resolve clean extensionless URLs (e.g. /safety -> safety.php)
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME}.php -f
+    RewriteRule ^(.+?)/?$ $1.php [L]
+</IfModule>

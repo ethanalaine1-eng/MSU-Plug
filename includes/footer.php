@@ -24,10 +24,10 @@ declare(strict_types=1);
         <div>
             <h4>Marketplace</h4>
             <ul>
-                <li><a href="index.php#catalog">Browse Listings</a></li>
-                <li><a href="listing_form.php">Sell an Item</a></li>
-                <li><a href="messages.php">Messages &amp; Enquiries</a></li>
-                <li><a href="safety.php">Campus Safety Guide</a></li>
+                <li><a href="./#catalog">Browse Listings</a></li>
+                <li><a href="listing_form">Sell an Item</a></li>
+                <li><a href="messages">Messages &amp; Enquiries</a></li>
+                <li><a href="safety">Campus Safety Guide</a></li>
                 <li><button type="button" class="footer-install-link" data-install-app>Install MSU Plug App</button></li>
             </ul>
         </div>
@@ -46,7 +46,7 @@ declare(strict_types=1);
                 Keep chats on-platform and meet at public campus spots. Pay via M-Pesa on MSU Plug (unlocks seller phone &amp; 6-digit handover PIN), or inspect first and send M-Pesa at the meetup.
             </p>
             <p class="footer-note" style="margin-top:10px;">
-                <a href="safety.php" class="footer-support-link" style="margin-right:12px;">Help &amp; Safety Center</a>
+                <a href="safety" class="footer-support-link" style="margin-right:12px;">Help &amp; Safety Center</a>
                 <a href="<?= e(SUPPORT_WHATSAPP_URL) ?>" target="_blank" rel="noopener noreferrer" class="footer-support-link">
                     WhatsApp Support
                 </a>
@@ -92,7 +92,7 @@ declare(strict_types=1);
                 <button type="submit" class="assistant-send">Ask</button>
             </form>
             <div class="assistant-footer-actions">
-                <a href="safety.php" class="assistant-center-link">Visit Help Center</a>
+                <a href="safety" class="assistant-center-link">Visit Help Center</a>
                 <a href="<?= e(SUPPORT_WHATSAPP_URL) ?>"
                    id="assistantWhatsappBtn"
                    data-whatsapp-base="<?= e('https://wa.me/' . SUPPORT_WHATSAPP_NUMBER) ?>"

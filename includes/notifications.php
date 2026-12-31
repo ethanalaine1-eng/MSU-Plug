@@ -60,7 +60,7 @@ function get_user_notifications(PDO $pdo, int $userId, string $role = 'buyer'): 
                 'type'  => 'order',
                 'title' => "Verify M-Pesa Code (#{$ordCode})",
                 'body'  => "{$buyerFirst} submitted {$pendingCode} for \"{$title}\".",
-                'url'   => 'orders.php?view=selling',
+                'url'   => 'orders?view=selling',
                 'time'  => $timeLabel,
             ];
         } elseif ($iAmSeller && $payStatus === 'pending' && $payMethod === 'cash_meetup') {
@@ -70,7 +70,7 @@ function get_user_notifications(PDO $pdo, int $userId, string $role = 'buyer'): 
                 'type'  => 'order',
                 'title' => "Confirm Cash Payment (#{$ordCode})",
                 'body'  => "{$buyerFirst} logged cash paid at meetup for \"{$title}\".",
-                'url'   => 'orders.php?view=selling',
+                'url'   => 'orders?view=selling',
                 'time'  => $timeLabel,
             ];
         } elseif ($iAmSeller && $row['status'] === 'pending') {
@@ -80,7 +80,7 @@ function get_user_notifications(PDO $pdo, int $userId, string $role = 'buyer'): 
                 'type'  => 'order',
                 'title' => "New Order Request (#{$ordCode})",
                 'body'  => "{$buyerFirst} ordered \"{$title}\" (" . format_kes($row['agreed_price']) . ').',
-                'url'   => 'orders.php?view=selling',
+                'url'   => 'orders?view=selling',
                 'time'  => $timeLabel,
             ];
         } elseif ($iAmSeller && $row['status'] === 'confirmed') {
@@ -92,7 +92,7 @@ function get_user_notifications(PDO $pdo, int $userId, string $role = 'buyer'): 
                 'body'  => $payStatus === 'paid'
                     ? "Payment received for \"{$title}\". Ready for meetup handoff."
                     : "Meetup confirmed with {$buyerFirst} for \"{$title}\".",
-                'url'   => 'orders.php?view=selling',
+                'url'   => 'orders?view=selling',
                 'time'  => $timeLabel,
             ];
         } elseif ($iAmBuyer && $row['status'] === 'confirmed') {
@@ -102,7 +102,7 @@ function get_user_notifications(PDO $pdo, int $userId, string $role = 'buyer'): 
                 'type'  => 'order',
                 'title' => "Order Confirmed (#{$ordCode})",
                 'body'  => ($payStatus === 'paid' ? 'Paid & confirmed' : 'Seller confirmed') . " for \"{$title}\". Confirm meetup after pickup.",
-                'url'   => 'orders.php?view=buying',
+                'url'   => 'orders?view=buying',
                 'time'  => $timeLabel,
             ];
         } elseif ($iAmBuyer && $row['status'] === 'pending') {
@@ -114,7 +114,7 @@ function get_user_notifications(PDO $pdo, int $userId, string $role = 'buyer'): 
                 'body'  => $payStatus === 'pending'
                     ? "Waiting for payment confirmation on \"{$title}\"."
                     : "Pay with M-Pesa or await seller confirmation for \"{$title}\".",
-                'url'   => 'orders.php?view=buying',
+                'url'   => 'orders?view=buying',
                 'time'  => $timeLabel,
             ];
         } elseif ($iAmBuyer && $row['status'] === 'completed' && empty($row['review_id'])) {
@@ -124,7 +124,7 @@ function get_user_notifications(PDO $pdo, int $userId, string $role = 'buyer'): 
                 'type'  => 'review',
                 'title' => "Rate {$sellerFirst} (#{$ordCode})",
                 'body'  => "Completed meetup for \"{$title}\". Tap to leave a review.",
-                'url'   => 'orders.php?view=all',
+                'url'   => 'orders?view=all',
                 'time'  => $timeLabel,
             ];
         }
@@ -154,7 +154,7 @@ function get_user_notifications(PDO $pdo, int $userId, string $role = 'buyer'): 
                 'type'  => 'message',
                 'title' => "Message from {$senderFirst}",
                 'body'  => 'About "' . (string)$mRow['product_title'] . '"',
-                'url'   => 'messages.php?product_id=' . (int)$mRow['product_id'] . '&with=' . (int)$mRow['sender_id'],
+                'url'   => 'messages?product_id=' . (int)$mRow['product_id'] . '&with=' . (int)$mRow['sender_id'],
                 'time'  => time_ago((string)$mRow['sent_at']),
             ];
         }
@@ -171,7 +171,7 @@ function get_user_notifications(PDO $pdo, int $userId, string $role = 'buyer'): 
                 'type'  => 'admin',
                 'title' => 'Pending Listing Reports',
                 'body'  => "{$pendingReports} report" . ($pendingReports === 1 ? ' awaits' : 's await') . ' admin review.',
-                'url'   => 'admin.php?tab=reports',
+                'url'   => 'admin?tab=reports',
                 'time'  => 'Moderation',
             ];
         }
@@ -182,7 +182,7 @@ function get_user_notifications(PDO $pdo, int $userId, string $role = 'buyer'): 
                 'type'  => 'admin',
                 'title' => 'Seller Verification Requests',
                 'body'  => "{$pendingVerifications} seller verification request" . ($pendingVerifications === 1 ? '' : 's') . ' pending review.',
-                'url'   => 'admin.php?tab=users',
+                'url'   => 'admin?tab=users',
                 'time'  => 'Moderation',
             ];
         }

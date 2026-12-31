@@ -30,7 +30,7 @@ if (!$product || ($product['status'] === 'removed' && (!$user || $user['role'] !
     http_response_code(404);
     $pageTitle = 'Listing Not Found';
     require_once __DIR__ . '/../includes/header.php';
-    echo '<div class="container mt-2"><div class="empty-state"><h2>Listing Not Found</h2><p>This item may have been removed or does not exist.</p><a href="index.php" class="btn btn-primary">Back to Marketplace</a></div></div>';
+    echo '<div class="container mt-2"><div class="empty-state"><h2>Listing Not Found</h2><p>This item may have been removed or does not exist.</p><a href="./" class="btn btn-primary">Back to Marketplace</a></div></div>';
     require_once __DIR__ . '/../includes/footer.php';
     exit;
 }
@@ -44,7 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $buyer = require_login();
         if ((int)$buyer['user_id'] === (int)$product['seller_id']) {
             set_flash('warning', 'You cannot send an enquiry on your own listing.');
-            redirect_to('product.php?id=' . $productId);
+            redirect_to('product?id=' . $productId);
         }
 
         $blockCheck = is_chat_blocked($pdo, (int)$buyer['user_id'], (int)$product['seller_id']);
@@ -52,13 +52,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             set_flash('error', $blockCheck['by_me']
                 ? 'You blocked messaging with this seller. Unblock them from Messages to send an enquiry.'
                 : 'You cannot send an enquiry to this seller because they blocked messaging.');
-            redirect_to('product.php?id=' . $productId);
+            redirect_to('product?id=' . $productId);
         }
 
         $msgText = trim((string)($_POST['message'] ?? ''));
         if (mb_strlen($msgText) < 5 || mb_strlen($msgText) > 2000) {
             set_flash('error', 'Enquiry message must be between 5 and 2,000 characters.');
-            redirect_to('product.php?id=' . $productId);
+            redirect_to('product?id=' . $productId);
         }
 
         $allowContacts = has_paid_order_between($pdo, (int)$buyer['user_id'], (int)$product['seller_id'], $productId);
@@ -90,11 +90,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 set_flash('success', 'Your enquiry has been sent to ' . pii_decrypt($product['seller_name']) . '. Check Messages for replies.');
             }
-            redirect_to('messages.php?inquiry=' . $inquiryId);
+            redirect_to('messages?inquiry=' . $inquiryId);
         } catch (Throwable $e) {
             $pdo->rollBack();
             set_flash('error', 'Could not send enquiry. Please try again.');
-            redirect_to('product.php?id=' . $productId);
+            redirect_to('product?id=' . $productId);
         }
     }
 
@@ -105,25 +105,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($reason === '' || mb_strlen($reason) > 120) {
             set_flash('error', 'Please select a valid reason for reporting this listing.');
-            redirect_to('product.php?id=' . $productId);
+            redirect_to('product?id=' . $productId);
         }
 
         $repStmt = $pdo->prepare('INSERT INTO reports (reporter_id, product_id, reason, details, status) VALUES (?, ?, ?, ?, ?)');
         $repStmt->execute([(int)$reporter['user_id'], $productId, $reason, $details, 'pending']);
 
         set_flash('success', 'Thank you. Your report has been submitted for administrator review.');
-        redirect_to('product.php?id=' . $productId);
+        redirect_to('product?id=' . $productId);
     }
 
     if ($action === 'reserve_order') {
         $buyer = require_login();
         if ((int)$buyer['user_id'] === (int)$product['seller_id']) {
             set_flash('warning', 'You cannot place an order on your own listing.');
-            redirect_to('product.php?id=' . $productId);
+            redirect_to('product?id=' . $productId);
         }
         if ($product['status'] !== 'available') {
             set_flash('warning', 'Only available items can be reserved.');
-            redirect_to('product.php?id=' . $productId);
+            redirect_to('product?id=' . $productId);
         }
         $meetup = trim((string)($_POST['meetup_location'] ?? $product['location']));
         if (!in_array($meetup, CAMPUS_LOCATIONS, true)) {
@@ -141,7 +141,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($freshStmt->fetchColumn() !== 'available') {
                 $pdo->rollBack();
                 set_flash('warning', 'This item is no longer available.');
-                redirect_to('product.php?id=' . $productId);
+                redirect_to('product?id=' . $productId);
             }
 
             $dupOrd = $pdo->prepare("SELECT order_id FROM orders WHERE buyer_id = ? AND product_id = ? AND status IN ('pending', 'confirmed') AND payment_status = 'unpaid' LIMIT 1");
@@ -150,10 +150,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($existingOrderId) {
                 $pdo->commit();
                 if (!empty($_POST['pay_now'])) {
-                    redirect_to('mpesa_pay.php?order_id=' . (int)$existingOrderId);
+                    redirect_to('mpesa_pay?order_id=' . (int)$existingOrderId);
                 }
                 set_flash('info', 'You already have an active order for this item.');
-                redirect_to('orders.php');
+                redirect_to('orders');
             }
 
             $ordIns = $pdo->prepare(
@@ -166,22 +166,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } catch (Throwable $e) {
             $pdo->rollBack();
             set_flash('error', 'Could not place order. Please try again.');
-            redirect_to('product.php?id=' . $productId);
+            redirect_to('product?id=' . $productId);
         }
 
         if (!empty($_POST['pay_now'])) {
-            redirect_to('mpesa_pay.php?order_id=' . $newOrderId);
+            redirect_to('mpesa_pay?order_id=' . $newOrderId);
         }
 
         set_flash('success', 'Meetup reservation placed! Track it on your Orders page.');
-        redirect_to('orders.php');
+        redirect_to('orders');
     }
 
     if ($action === 'quick_status') {
         $actor = require_login();
         if ((int)$actor['user_id'] !== (int)$product['seller_id'] && $actor['role'] !== 'admin') {
             set_flash('error', 'Only the seller can update this listing status.');
-            redirect_to('product.php?id=' . $productId);
+            redirect_to('product?id=' . $productId);
         }
         $nextStatus = (string)($_POST['status'] ?? '');
         if (in_array($nextStatus, ['available', 'sold'], true)) {
@@ -190,7 +190,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ? 'Listing marked as Sold.'
                 : 'Listing relisted as Available.');
         }
-        redirect_to('product.php?id=' . $productId);
+        redirect_to('product?id=' . $productId);
     }
 
     if ($action === 'toggle_watchlist') {
@@ -204,7 +204,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->prepare('INSERT INTO watchlist (user_id, product_id) VALUES (?, ?)')->execute([(int)$saver['user_id'], $productId]);
             set_flash('success', 'Item saved to your watchlist.');
         }
-        redirect_to('product.php?id=' . $productId);
+        redirect_to('product?id=' . $productId);
     }
 
     if ($action === 'confirm_meetup') {
@@ -216,13 +216,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($ordRow) {
             if (($ordRow['payment_status'] ?? 'unpaid') !== 'paid') {
                 set_flash('warning', 'Complete M-Pesa payment (or log in-person cash in Orders) before confirming the meetup.');
-                redirect_to('mpesa_pay.php?order_id=' . $ordId);
+                redirect_to('mpesa_pay?order_id=' . $ordId);
             }
             $stockRes = complete_order_and_update_stock($pdo, $ordId);
             $stockNote = $stockRes['marked_sold'] ? ' Listing automatically marked Sold.' : '';
             set_flash('success', 'Meetup confirmed!' . $stockNote . ' You can now rate the seller from your Orders page.');
         }
-        redirect_to('product.php?id=' . $productId);
+        redirect_to('product?id=' . $productId);
     }
 }
 
@@ -269,8 +269,8 @@ require_once __DIR__ . '/../includes/header.php';
 
 <div class="container">
     <nav class="breadcrumb" aria-label="Breadcrumb">
-        <a href="index.php">Marketplace</a> &rsaquo;
-        <a href="index.php?category=<?= (int)$product['category_id'] ?>"><?= e($product['category_name']) ?></a> &rsaquo;
+        <a href="./">Marketplace</a> &rsaquo;
+        <a href="./?category=<?= (int)$product['category_id'] ?>"><?= e($product['category_name']) ?></a> &rsaquo;
         <span><?= e($product['title']) ?></span>
     </nav>
 
@@ -314,7 +314,7 @@ require_once __DIR__ . '/../includes/header.php';
                     <div style="display:flex; align-items:center; gap:0.5rem;">
                         <span class="text-muted" style="font-size:0.82rem;">Posted <?= e(time_ago($product['created_at'])) ?></span>
                         <?php if ($user): ?>
-                            <form method="post" action="product.php?id=<?= (int)$product['product_id'] ?>" style="margin:0;">
+                            <form method="post" action="product?id=<?= (int)$product['product_id'] ?>" style="margin:0;">
                                 <?= csrf_field() ?>
                                 <input type="hidden" name="action" value="toggle_watchlist">
                                 <input type="hidden" name="product_id" value="<?= (int)$product['product_id'] ?>">
@@ -371,8 +371,8 @@ require_once __DIR__ . '/../includes/header.php';
 
                 <?php if ($user && (int)$user['user_id'] === (int)$product['seller_id']): ?>
                     <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-                        <a href="listing_form.php?id=<?= (int)$product['product_id'] ?>" class="btn btn-primary" style="flex:1;">Edit My Listing</a>
-                        <form method="post" action="product.php?id=<?= (int)$product['product_id'] ?>" style="margin:0;">
+                        <a href="listing_form?id=<?= (int)$product['product_id'] ?>" class="btn btn-primary" style="flex:1;">Edit My Listing</a>
+                        <form method="post" action="product?id=<?= (int)$product['product_id'] ?>" style="margin:0;">
                             <?= csrf_field() ?>
                             <input type="hidden" name="action" value="quick_status">
                             <input type="hidden" name="product_id" value="<?= (int)$product['product_id'] ?>">
@@ -384,7 +384,7 @@ require_once __DIR__ . '/../includes/header.php';
                                 <button type="submit" class="btn btn-outline">Relist Available</button>
                             <?php endif; ?>
                         </form>
-                        <a href="dashboard.php" class="btn btn-outline">My Listings</a>
+                        <a href="dashboard" class="btn btn-outline">My Listings</a>
                     </div>
                 <?php elseif ($product['status'] === 'sold'): ?>
                     <div class="alert alert-info">This item has already been marked as <strong>Sold</strong>.</div>
@@ -402,20 +402,20 @@ require_once __DIR__ . '/../includes/header.php';
                             </div>
                             <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
                                 <?php if ($activeOrdPaid): ?>
-                                    <form method="post" action="product.php?id=<?= (int)$product['product_id'] ?>" style="display:inline;">
+                                    <form method="post" action="product?id=<?= (int)$product['product_id'] ?>" style="display:inline;">
                                         <?= csrf_field() ?>
                                         <input type="hidden" name="action" value="confirm_meetup">
                                         <input type="hidden" name="order_id" value="<?= (int)$buyerActiveOrder['order_id'] ?>">
                                         <button type="submit" class="btn btn-sm btn-primary">&#10003; Confirm meetup happened</button>
                                     </form>
                                 <?php else: ?>
-                                    <a href="mpesa_pay.php?order_id=<?= (int)$buyerActiveOrder['order_id'] ?>" class="btn btn-sm btn-accent">Pay with M-Pesa</a>
-                                    <a href="orders.php" class="btn btn-sm btn-outline">Manage in Orders</a>
+                                    <a href="mpesa_pay?order_id=<?= (int)$buyerActiveOrder['order_id'] ?>" class="btn btn-sm btn-accent">Pay with M-Pesa</a>
+                                    <a href="orders" class="btn btn-sm btn-outline">Manage in Orders</a>
                                 <?php endif; ?>
                             </div>
                         </div>
                     <?php endif; ?>
-                    <form method="post" action="product.php?id=<?= (int)$product['product_id'] ?>">
+                    <form method="post" action="product?id=<?= (int)$product['product_id'] ?>">
                         <?= csrf_field() ?>
                         <input type="hidden" name="action" value="send_inquiry">
                         <input type="hidden" name="product_id" value="<?= (int)$product['product_id'] ?>">
@@ -433,7 +433,7 @@ require_once __DIR__ . '/../includes/header.php';
                         </div>
                     </form>
                 <?php else: ?>
-                    <a href="login.php?next=<?= urlencode('product.php?id=' . $productId) ?>" class="btn btn-primary" style="width:100%;">
+                    <a href="login?next=<?= urlencode('product?id=' . $productId) ?>" class="btn btn-primary" style="width:100%;">
                         Log in to Enquire &amp; Message Seller
                     </a>
                 <?php endif; ?>
@@ -445,7 +445,7 @@ require_once __DIR__ . '/../includes/header.php';
                     <div>
                         <small class="text-muted">Seller Profile</small>
                         <h3 style="margin:0.15rem 0; font-size:1.05rem;">
-                            <a href="seller.php?id=<?= (int)$product['seller_user_id'] ?>"><?= e_pii($product['seller_name']) ?></a>
+                            <a href="seller?id=<?= (int)$product['seller_user_id'] ?>"><?= e_pii($product['seller_name']) ?></a>
                         </h3>
                         <div style="display:flex; gap:0.4rem; flex-wrap:wrap; margin-top:0.25rem; align-items:center;">
                             <?= render_trust_badge_with_breakdown($trustBreakdown) ?>
@@ -474,7 +474,7 @@ require_once __DIR__ . '/../includes/header.php';
                     <p style="font-size:0.86rem; margin:0.4rem 0 0.75rem;"><?= e($product['seller_bio']) ?></p>
                 <?php endif; ?>
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
-                    <a href="seller.php?id=<?= (int)$product['seller_user_id'] ?>" class="btn btn-sm btn-outline">View Seller Storefront</a>
+                    <a href="seller?id=<?= (int)$product['seller_user_id'] ?>" class="btn btn-sm btn-outline">View Seller Storefront</a>
                     <?php if ($user && (int)$user['user_id'] !== (int)$product['seller_id']): ?>
                         <button type="button" class="btn btn-sm btn-outline" data-open-modal="reportModal" style="color:var(--danger); border-color:#fecaca;">
                             Report Listing
@@ -496,12 +496,12 @@ require_once __DIR__ . '/../includes/header.php';
             <div class="product-grid">
                 <?php foreach ($otherListings as $other): ?>
                     <article class="product-card">
-                        <a href="product.php?id=<?= (int)$other['product_id'] ?>" class="product-thumb">
+                        <a href="product?id=<?= (int)$other['product_id'] ?>" class="product-thumb">
                             <img src="<?= e(product_image_url($other['image_path'])) ?>" alt="<?= e($other['title']) ?>">
                             <span class="badge <?= status_badge_class($other['status']) ?> badge-status"><?= e($other['status']) ?></span>
                         </a>
                         <div class="product-body">
-                            <h3 class="product-title"><a href="product.php?id=<?= (int)$other['product_id'] ?>"><?= e($other['title']) ?></a></h3>
+                            <h3 class="product-title"><a href="product?id=<?= (int)$other['product_id'] ?>"><?= e($other['title']) ?></a></h3>
                             <div class="product-price"><?= format_kes($other['price']) ?></div>
                         </div>
                     </article>
@@ -521,7 +521,7 @@ require_once __DIR__ . '/../includes/header.php';
         <p class="text-muted" style="font-size:0.86rem;">
             Reserve <strong><?= e($product['title']) ?></strong> at <strong><?= format_kes($product['price']) ?></strong>. Meet in public, inspect first, then pay or log M-Pesa on-platform before handover.
         </p>
-        <form method="post" action="product.php?id=<?= (int)$product['product_id'] ?>">
+        <form method="post" action="product?id=<?= (int)$product['product_id'] ?>">
             <?= csrf_field() ?>
             <input type="hidden" name="action" value="reserve_order">
             <input type="hidden" name="product_id" value="<?= (int)$product['product_id'] ?>">
@@ -554,7 +554,7 @@ require_once __DIR__ . '/../includes/header.php';
         <p class="text-muted" style="font-size:0.86rem;">
             Pay <strong><?= format_kes($product['price']) ?></strong> via M-Pesa STK Push for <strong><?= e($product['title']) ?></strong>. Paying on-platform records your order, unlocks the seller&rsquo;s full phone number &amp; 6-digit meetup PIN, and qualifies for buyer reviews.
         </p>
-        <form method="post" action="product.php?id=<?= (int)$product['product_id'] ?>">
+        <form method="post" action="product?id=<?= (int)$product['product_id'] ?>">
             <?= csrf_field() ?>
             <input type="hidden" name="action" value="reserve_order">
             <input type="hidden" name="product_id" value="<?= (int)$product['product_id'] ?>">
@@ -586,7 +586,7 @@ require_once __DIR__ . '/../includes/header.php';
             <button type="button" class="alert-close" data-close-modal>&times;</button>
         </div>
         <p class="text-muted" style="font-size:0.86rem;">Reports are reviewed by MSU Plug administrators to protect the campus community.</p>
-        <form method="post" action="product.php?id=<?= (int)$product['product_id'] ?>">
+        <form method="post" action="product?id=<?= (int)$product['product_id'] ?>">
             <?= csrf_field() ?>
             <input type="hidden" name="action" value="report_listing">
             <input type="hidden" name="product_id" value="<?= (int)$product['product_id'] ?>">

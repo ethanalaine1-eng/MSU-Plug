@@ -40,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $upd = $pdo->prepare('UPDATE users SET full_name = ?, username_hash = ?, phone = ?, campus_location = ?, bio = ? WHERE user_id = ?');
             $upd->execute([pii_encrypt($fullName), hash_identifier($fullName), pii_encrypt($phone), $zone, $bio, $userId]);
             set_flash('success', 'Your profile details have been updated.');
-            redirect_to('profile.php');
+            redirect_to('profile');
         }
     }
 
@@ -48,21 +48,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($user['role'] === 'buyer') {
             $pdo->prepare("UPDATE users SET role = 'seller' WHERE user_id = ?")->execute([$userId]);
             set_flash('success', 'Your account now has Seller access! You can post and manage listings.');
-            redirect_to('listing_form.php');
+            redirect_to('listing_form');
         }
-        redirect_to('dashboard.php');
+        redirect_to('dashboard');
     }
 
     if ($action === 'request_verification') {
         if ((int)$user['is_verified'] === 1) {
             set_flash('info', 'Your account already has the Verified Seller badge.');
-            redirect_to('profile.php');
+            redirect_to('profile');
         }
         $pendingChk = $pdo->prepare("SELECT COUNT(*) FROM verification_requests WHERE user_id = ? AND status = 'pending'");
         $pendingChk->execute([$userId]);
         if ((int)$pendingChk->fetchColumn() > 0) {
             set_flash('info', 'Your verification request is already pending admin review.');
-            redirect_to('profile.php');
+            redirect_to('profile');
         }
 
         $campusRef = mb_substr(trim((string)($_POST['campus_ref'] ?? '')), 0, 120);
@@ -71,7 +71,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (mb_strlen($campusRef) < 3) {
             set_flash('error', 'Please enter your Maseno student admission/hostel/stall reference (min 3 chars).');
-            redirect_to('profile.php');
+            redirect_to('profile');
         }
 
         $pdo->prepare(
@@ -84,7 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'pending',
         ]);
         set_flash('success', 'Verification request submitted! An administrator will review it shortly.');
-        redirect_to('profile.php');
+        redirect_to('profile');
     }
 
     if ($action === 'change_password') {
@@ -122,7 +122,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 session_regenerate_id(true);
                 $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
                 set_flash('success', 'Your password has been updated.');
-                redirect_to('profile.php');
+                redirect_to('profile');
             }
         }
     }
@@ -145,7 +145,7 @@ require_once __DIR__ . '/../includes/header.php';
                 Manage your Maseno campus profile, seller permissions, and account password.
             </p>
         </div>
-        <a href="index.php" class="btn btn-outline">&larr; Back to Marketplace</a>
+        <a href="./" class="btn btn-outline">&larr; Back to Marketplace</a>
     </div>
 
     <?php if ($wantUpgrade): ?>
@@ -164,8 +164,8 @@ require_once __DIR__ . '/../includes/header.php';
                     </p>
                 </div>
                 <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-                    <a href="listing_form.php" class="btn btn-outline btn-pill">+ Post One Item</a>
-                    <form method="post" action="profile.php">
+                    <a href="listing_form" class="btn btn-outline btn-pill">+ Post One Item</a>
+                    <form method="post" action="profile">
                         <?= csrf_field() ?>
                         <input type="hidden" name="action" value="upgrade_seller">
                         <button type="submit" class="btn btn-primary btn-pill">Switch to Vendor Account</button>
@@ -198,7 +198,7 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
         <?php endif; ?>
 
-        <form method="post" action="profile.php">
+        <form method="post" action="profile">
             <?= csrf_field() ?>
             <input type="hidden" name="action" value="update_profile">
 
@@ -265,7 +265,7 @@ require_once __DIR__ . '/../includes/header.php';
             <p class="text-muted" style="margin-top:0; font-size:0.9rem;">
                 Request the Verified Seller badge (+15 Trust Score) by sharing your Maseno student admission number, hostel/hall, or campus shop location.
             </p>
-            <form method="post" action="profile.php">
+            <form method="post" action="profile">
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="request_verification">
                 <div class="price-row">
@@ -300,7 +300,7 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
         <?php endif; ?>
 
-        <form method="post" action="profile.php">
+        <form method="post" action="profile">
             <?= csrf_field() ?>
             <input type="hidden" name="action" value="change_password">
 

@@ -53,13 +53,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $activeThread) {
             set_flash('error', $blockCheck['by_me']
                 ? 'You blocked this user. Unblock them to send messages again.'
                 : 'You cannot reply because the other user blocked messaging.');
-            redirect_to('messages.php?inquiry=' . $activeInquiryId);
+            redirect_to('messages?inquiry=' . $activeInquiryId);
         }
 
         $text = trim((string)($_POST['message_text'] ?? ''));
         if ($text === '' || mb_strlen($text) > 2000) {
             set_flash('error', 'Message must be between 1 and 2,000 characters.');
-            redirect_to('messages.php?inquiry=' . $activeInquiryId);
+            redirect_to('messages?inquiry=' . $activeInquiryId);
         }
 
         $allowContacts = has_paid_order_between($pdo, $userId, $receiverId, (int)$activeThread['product_id']);
@@ -81,13 +81,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $activeThread) {
             set_flash('warning', 'Numbers, spelled-out numbers, and external links are banned until an order is paid on MSU Plug.');
         }
 
-        redirect_to('messages.php?inquiry=' . $activeInquiryId);
+        redirect_to('messages?inquiry=' . $activeInquiryId);
     }
 
     if ($action === 'close_inquiry') {
         $pdo->prepare("UPDATE inquiries SET status = 'closed' WHERE inquiry_id = ?")->execute([$activeInquiryId]);
         set_flash('info', 'Enquiry marked as closed.');
-        redirect_to('messages.php?inquiry=' . $activeInquiryId);
+        redirect_to('messages?inquiry=' . $activeInquiryId);
     }
 
     if ($action === 'block_user') {
@@ -103,7 +103,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $activeThread) {
             }
             set_flash('info', 'Messaging with this user is now blocked.');
         }
-        redirect_to('messages.php?inquiry=' . $activeInquiryId);
+        redirect_to('messages?inquiry=' . $activeInquiryId);
     }
 
     if ($action === 'unblock_user') {
@@ -112,7 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $activeThread) {
             : (int)$activeThread['buyer_id'];
         $pdo->prepare('DELETE FROM user_blocks WHERE blocker_id = ? AND blocked_id = ?')->execute([$userId, $otherId]);
         set_flash('success', 'User unblocked. You can message each other again.');
-        redirect_to('messages.php?inquiry=' . $activeInquiryId);
+        redirect_to('messages?inquiry=' . $activeInquiryId);
     }
 
     if ($action === 'report_chat') {
@@ -123,7 +123,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $activeThread) {
         $details = mb_substr(trim((string)($_POST['details'] ?? '')), 0, 600);
         if (mb_strlen($reason) < 3 || mb_strlen($reason) > 120) {
             set_flash('error', 'Please choose a valid report reason.');
-            redirect_to('messages.php?inquiry=' . $activeInquiryId);
+            redirect_to('messages?inquiry=' . $activeInquiryId);
         }
         $pdo->prepare(
             'INSERT INTO reports (reporter_id, product_id, reported_user_id, inquiry_id, reason, details, status)
@@ -147,7 +147,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $activeThread) {
             }
         }
         set_flash('success', 'Chat report submitted to MSU Plug moderators.');
-        redirect_to('messages.php?inquiry=' . $activeInquiryId);
+        redirect_to('messages?inquiry=' . $activeInquiryId);
     }
 }
 
@@ -178,14 +178,14 @@ require_once __DIR__ . '/../includes/header.php';
             <h1>Enquiries &amp; Messages</h1>
             <p class="text-muted" style="margin:0.2rem 0 0;">Item-specific conversations between Maseno buyers and sellers.</p>
         </div>
-        <a href="index.php" class="btn btn-outline">Browse Listings</a>
+        <a href="./" class="btn btn-outline">Browse Listings</a>
     </div>
 
     <?php if (empty($threads)): ?>
         <div class="empty-state">
             <h3>No conversations yet</h3>
             <p>When you send an enquiry on a listing or a buyer contacts you, your threads will appear here.</p>
-            <a href="index.php" class="btn btn-primary mt-1">Explore Marketplace</a>
+            <a href="./" class="btn btn-primary mt-1">Explore Marketplace</a>
         </div>
     <?php else: ?>
         <div class="messages-layout">
@@ -196,7 +196,7 @@ require_once __DIR__ . '/../includes/header.php';
                     $otherName = ((int)$t['buyer_id'] === $userId) ? pii_decrypt($t['seller_name']) : pii_decrypt($t['buyer_name']);
                     $roleTag = ((int)$t['buyer_id'] === $userId) ? 'Seller' : 'Buyer';
                     ?>
-                    <a href="messages.php?inquiry=<?= (int)$t['inquiry_id'] ?>" class="thread-item <?= $isActive ? 'active' : '' ?>">
+                    <a href="messages?inquiry=<?= (int)$t['inquiry_id'] ?>" class="thread-item <?= $isActive ? 'active' : '' ?>">
                         <div style="display:flex; justify-content:space-between; align-items:center; gap:0.4rem;">
                             <strong><?= e($t['product_title']) ?></strong>
                             <?php if ((int)$t['unread_count'] > 0): ?>
@@ -225,7 +225,7 @@ require_once __DIR__ . '/../includes/header.php';
                         <div class="table-item">
                             <img src="<?= e(product_image_url($activeThread['image_path'])) ?>" alt="">
                             <div>
-                                <a href="product.php?id=<?= (int)$activeThread['product_id'] ?>" style="font-weight:700; font-size:1.02rem; color:var(--text);">
+                                <a href="product?id=<?= (int)$activeThread['product_id'] ?>" style="font-weight:700; font-size:1.02rem; color:var(--text);">
                                     <?= e($activeThread['product_title']) ?>
                                 </a>
                                 <div class="text-muted" style="font-size:0.84rem;">
@@ -240,7 +240,7 @@ require_once __DIR__ . '/../includes/header.php';
                             <button type="button" class="btn btn-sm btn-outline" data-open-modal="chatReportModal" style="color:var(--danger); border-color:#fecaca;">
                                 Report
                             </button>
-                            <form method="post" action="messages.php?inquiry=<?= $activeInquiryId ?>" style="margin:0;"
+                            <form method="post" action="messages?inquiry=<?= $activeInquiryId ?>" style="margin:0;"
                                   data-confirm="<?= $blockState['by_me'] ? 'Unblock messaging with this user?' : 'Block this user from messaging you?' ?>">
                                 <?= csrf_field() ?>
                                 <input type="hidden" name="action" value="<?= $blockState['by_me'] ? 'unblock_user' : 'block_user' ?>">
@@ -250,7 +250,7 @@ require_once __DIR__ . '/../includes/header.php';
                                 </button>
                             </form>
                             <?php if ($activeThread['inquiry_status'] !== 'closed'): ?>
-                                <form method="post" action="messages.php?inquiry=<?= $activeInquiryId ?>" style="margin:0;">
+                                <form method="post" action="messages?inquiry=<?= $activeInquiryId ?>" style="margin:0;">
                                     <?= csrf_field() ?>
                                     <input type="hidden" name="action" value="close_inquiry">
                                     <input type="hidden" name="inquiry_id" value="<?= $activeInquiryId ?>">
@@ -286,7 +286,7 @@ require_once __DIR__ . '/../includes/header.php';
                                     : 'Messaging is disabled because ' . e($otherName) . ' blocked this conversation.' ?>
                             </span>
                             <?php if ($blockState['by_me']): ?>
-                                <form method="post" action="messages.php?inquiry=<?= $activeInquiryId ?>" style="margin:0;">
+                                <form method="post" action="messages?inquiry=<?= $activeInquiryId ?>" style="margin:0;">
                                     <?= csrf_field() ?>
                                     <input type="hidden" name="action" value="unblock_user">
                                     <input type="hidden" name="inquiry_id" value="<?= $activeInquiryId ?>">
@@ -295,7 +295,7 @@ require_once __DIR__ . '/../includes/header.php';
                             <?php endif; ?>
                         </div>
                     <?php else: ?>
-                        <form method="post" action="messages.php?inquiry=<?= $activeInquiryId ?>">
+                        <form method="post" action="messages?inquiry=<?= $activeInquiryId ?>">
                             <?= csrf_field() ?>
                             <input type="hidden" name="action" value="send_reply">
                             <input type="hidden" name="inquiry_id" value="<?= $activeInquiryId ?>">
@@ -319,7 +319,7 @@ require_once __DIR__ . '/../includes/header.php';
                     <p class="text-muted" style="font-size:0.86rem;">
                         Report suspicious messages or scam attempts by <strong><?= e($otherName) ?></strong> to MSU Plug administrators.
                     </p>
-                    <form method="post" action="messages.php?inquiry=<?= $activeInquiryId ?>">
+                    <form method="post" action="messages?inquiry=<?= $activeInquiryId ?>">
                         <?= csrf_field() ?>
                         <input type="hidden" name="action" value="report_chat">
                         <input type="hidden" name="inquiry_id" value="<?= $activeInquiryId ?>">

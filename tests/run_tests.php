@@ -53,22 +53,43 @@ assert_true(str_starts_with($encName, 'enc:v1:') && $encName !== 'Jane Achieng',
 assert_true(pii_decrypt($encName) === 'Jane Achieng', 'Security: pii_decrypt restores original PII accurately');
 assert_true(hash_identifier('  Test@Maseno.AC.KE ') === hash_identifier('test@maseno.ac.ke'), 'Security: hash_identifier produces deterministic normalized HMAC-SHA256 hash');
 
-// Integration Test 2: Clean Seed State (Categories + Sole Admin, No Demo Accounts)
+// Integration Test 2: Clean Seed State (Categories Only, Zero Hardcoded Credentials)
 $catCount = (int)$pdo->query('SELECT COUNT(*) FROM categories')->fetchColumn();
 $userCount = (int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
 assert_true($catCount === 7, "Integration: 7 campus categories seeded ({$catCount})");
-assert_true($userCount === 1, "Integration: Exactly 1 primary admin seeded with zero demo accounts ({$userCount})");
+assert_true($userCount === 0, "Integration: Zero hardcoded users or admin passwords seeded ({$userCount})");
 
+// Bootstrap Test Admin via first-user registration flow (no hardcoded admin credentials in source)
+$adminEmail = 'test.admin@maseno.ac.ke';
+$adminName  = 'Test Admin';
+$adminPass  = 'TestAdminPass#2026';
+$pdo->prepare(
+    'INSERT INTO users (full_name, email, email_hash, username_hash, phone, password_hash, role, status, campus_location, bio, is_verified, email_verified)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+)->execute([
+    pii_encrypt($adminName),
+    pii_encrypt($adminEmail),
+    hash_identifier($adminEmail),
+    hash_identifier($adminName),
+    pii_encrypt('0700111222'),
+    password_hash($adminPass, PASSWORD_DEFAULT),
+    'admin',
+    'active',
+    'Siriba Campus',
+    'Primary Platform Administrator',
+    1,
+    1,
+]);
 $adminRow = $pdo->query('SELECT * FROM users LIMIT 1')->fetch();
 assert_true(
     $adminRow !== false
     && $adminRow['role'] === 'admin'
-    && $adminRow['email_hash'] === hash_identifier('mashmellow2024@gmail.com')
+    && $adminRow['email_hash'] === hash_identifier($adminEmail)
     && str_starts_with($adminRow['email'], 'enc:v1:')
     && str_starts_with($adminRow['full_name'], 'enc:v1:')
-    && pii_decrypt($adminRow['email']) === 'mashmellow2024@gmail.com'
-    && password_verify('Kinky@391', $adminRow['password_hash']),
-    'Security: Sole admin account stored with hashed email/username, encrypted PII, and valid bcrypt hash'
+    && pii_decrypt($adminRow['email']) === $adminEmail
+    && password_verify($adminPass, $adminRow['password_hash']),
+    'Security: First-user admin account stored with hashed email/username, encrypted PII, and valid bcrypt hash'
 );
 
 // Integration Test 3: User Registration with Encrypted PII & Password Hash

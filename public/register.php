@@ -12,8 +12,10 @@ require_once __DIR__ . '/../includes/mailer.php';
 
 $pdo = get_db();
 if (current_user()) {
-    redirect_to('index.php');
+    redirect_to('./');
 }
+
+$isFirstUserSetup = (int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn() === 0;
 
 $errors = [];
 $form = [
@@ -75,30 +77,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if (empty($errors)) {
-        // New accounts start unverified until confirmed by email OTP and admin seller review; PII is encrypted & hashed at rest
-        $stmt = $pdo->prepare(
-            'INSERT INTO users (full_name, email, email_hash, username_hash, phone, password_hash, role, status, campus_location, bio, is_verified, email_verified)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-        );
-        $stmt->execute([
-            pii_encrypt($form['full_name']),
-            pii_encrypt(strtolower($form['email'])),
-            hash_identifier($form['email']),
-            hash_identifier($form['full_name']),
-            pii_encrypt($form['phone']),
-            password_hash($password, PASSWORD_DEFAULT),
-            $form['role'],
-            'active',
-            $form['campus_location'],
-            $form['bio'],
-            0,
-            0,
-        ]);
+        // First registered user on a clean database becomes the sole Platform Administrator; subsequent accounts are buyer/seller
+        $pdo->beginTransaction();
+        try {
+            $isFirstAdmin = (int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn() === 0;
+            $assignedRole = $isFirstAdmin ? 'admin' : $form['role'];
+            $assignedVerified = $isFirstAdmin ? 1 : 0;
 
-        $newId = (int)$pdo->lastInsertId();
+            $stmt = $pdo->prepare(
+                'INSERT INTO users (full_name, email, email_hash, username_hash, phone, password_hash, role, status, campus_location, bio, is_verified, email_verified)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            );
+            $stmt->execute([
+                pii_encrypt($form['full_name']),
+                pii_encrypt(strtolower($form['email'])),
+                hash_identifier($form['email']),
+                hash_identifier($form['full_name']),
+                pii_encrypt($form['phone']),
+                password_hash($password, PASSWORD_DEFAULT),
+                $assignedRole,
+                'active',
+                $form['campus_location'],
+                $form['bio'],
+                $assignedVerified,
+                0,
+            ]);
+
+            $newId = (int)$pdo->lastInsertId();
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+
         $mailRes = create_and_send_email_verification($pdo, $newId, strtolower($form['email']), $form['full_name']);
         $_SESSION['pending_verify_user_id'] = $newId;
-        $_SESSION['pending_verify_next'] = ($form['role'] === 'seller' ? 'dashboard.php' : 'index.php');
+        $_SESSION['pending_verify_next'] = $assignedRole === 'admin'
+            ? 'admin'
+            : ($assignedRole === 'seller' ? 'dashboard' : './');
         if (!empty($mailRes['sim_code'])) {
             $_SESSION['sim_verify_code'] = $mailRes['sim_code'];
         } else {
@@ -106,11 +124,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if ($mailRes['ok']) {
-            set_flash('info', 'Account created! Enter the 6-digit verification code sent to your email to sign in.');
+            set_flash('info', $isFirstAdmin
+                ? 'Administrator account created! Enter the 6-digit verification code sent to your email to sign in.'
+                : 'Account created! Enter the 6-digit verification code sent to your email to sign in.');
         } else {
             set_flash('warning', 'Account created, but email delivery failed (' . ($mailRes['error'] ?? 'check mail config') . '). Click Resend Code after fixing mail settings.');
         }
-        redirect_to('verify_email.php');
+        redirect_to('verify_email');
     }
 }
 
@@ -120,8 +140,18 @@ require_once __DIR__ . '/../includes/header.php';
 
 <div class="container auth-wrap" style="max-width:560px;">
     <div class="card">
-        <h1 style="margin-top:0; font-size:1.5rem;">Create Your Account</h1>
-        <p class="text-muted" style="margin-top:0;">Join Maseno students and local traders buying and selling on campus.</p>
+        <h1 style="margin-top:0; font-size:1.5rem;"><?= $isFirstUserSetup ? 'Create Administrator Account' : 'Create Your Account' ?></h1>
+        <p class="text-muted" style="margin-top:0;">
+            <?= $isFirstUserSetup
+                ? 'Fresh setup: the first verified account you create becomes the Platform Administrator.'
+                : 'Join Maseno students and local traders buying and selling on campus.' ?>
+        </p>
+
+        <?php if ($isFirstUserSetup): ?>
+            <div class="alert alert-info mb-2">
+                <span>No accounts exist yet. Registering this first account gives you full <strong>Administrator</strong> access once you verify your email.</span>
+            </div>
+        <?php endif; ?>
 
         <?php if (!empty($errors)): ?>
             <div class="alert alert-error mb-2">
@@ -133,16 +163,20 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
         <?php endif; ?>
 
-        <form method="post" action="register.php">
+        <form method="post" action="register">
             <?= csrf_field() ?>
 
-            <div class="form-group">
-                <label for="regRole">Account Type <small class="text-muted">(any account can buy &amp; sell items)</small></label>
-                <select id="regRole" name="role" class="form-control">
-                    <option value="buyer" <?= $form['role'] === 'buyer' ? 'selected' : '' ?>>Personal Account (Buy &amp; sell single items anytime)</option>
-                    <option value="seller" <?= $form['role'] === 'seller' ? 'selected' : '' ?>>Campus Vendor / Shop (Frequent seller storefront)</option>
-                </select>
-            </div>
+            <?php if ($isFirstUserSetup): ?>
+                <input type="hidden" name="role" value="seller">
+            <?php else: ?>
+                <div class="form-group">
+                    <label for="regRole">Account Type <small class="text-muted">(any account can buy &amp; sell items)</small></label>
+                    <select id="regRole" name="role" class="form-control">
+                        <option value="buyer" <?= $form['role'] === 'buyer' ? 'selected' : '' ?>>Personal Account (Buy &amp; sell single items anytime)</option>
+                        <option value="seller" <?= $form['role'] === 'seller' ? 'selected' : '' ?>>Campus Vendor / Shop (Frequent seller storefront)</option>
+                    </select>
+                </div>
+            <?php endif; ?>
 
             <div class="form-group">
                 <label for="regName">Full Name</label>
@@ -191,7 +225,7 @@ require_once __DIR__ . '/../includes/header.php';
         </form>
 
         <p class="mt-2" style="text-align:center; font-size:0.9rem;">
-            Already registered? <a href="login.php">Sign in here</a>
+            Already registered? <a href="login">Sign in here</a>
         </p>
     </div>
 </div>
