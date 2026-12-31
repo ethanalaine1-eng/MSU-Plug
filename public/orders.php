@@ -261,8 +261,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $ordersStmt = $pdo->prepare(
     "SELECT o.*, p.title AS product_title, p.image_path, p.pickup_place AS listing_pickup_place, p.location AS listing_zone,
-            b.full_name AS buyer_name, b.phone AS buyer_phone,
-            s.full_name AS seller_name, s.phone AS seller_phone,
+            b.full_name AS buyer_name,
+            s.full_name AS seller_name,
             r.review_id, r.rating AS review_rating,
             rt.return_id, rt.status AS return_status, rt.reason AS return_reason, rt.details AS return_details,
             rt.pickup_place AS return_pickup_place, rt.seller_response AS return_seller_response,
@@ -377,11 +377,7 @@ require_once __DIR__ . '/../includes/header.php';
                                     $cpBlock = is_chat_blocked($pdo, $userId, $counterpartyId);
                                     ?>
                                     <strong><?= $iAmSeller ? 'Buyer: ' . $cpName : 'Seller: ' . $cpName ?></strong>
-                                    <?php if ($paySt === 'paid'): ?>
-                                        <div class="text-muted" style="font-size:0.78rem;"><?= $iAmSeller ? e_pii($ord['buyer_phone']) : e_pii($ord['seller_phone']) ?></div>
-                                    <?php else: ?>
-                                        <div class="text-muted" style="font-size:0.76rem;">Phone hidden until paid</div>
-                                    <?php endif; ?>
+                                    <div class="text-muted" style="font-size:0.76rem;">Phone kept private</div>
                                     <?php if ($counterpartyId !== $userId): ?>
                                         <div style="display:flex; gap:0.45rem; flex-wrap:wrap; margin-top:0.3rem;">
                                             <button type="button" class="btn btn-sm btn-outline" style="padding:0.15rem 0.45rem; font-size:0.72rem; color:var(--danger); border-color:#fecaca;" data-open-modal="orderReportModal<?= (int)$ord['order_id'] ?>">

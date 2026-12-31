@@ -513,7 +513,7 @@ document.addEventListener('DOMContentLoaded', () => {
         },
         mpesa: {
             label: 'M-Pesa checkout & returns',
-            text: 'Checkout via on-platform M-Pesa STK Push (unlocks seller phone & 6-digit pickup PIN). After pickup, you have 48 hours inside Orders to request a return if anything is wrong.',
+            text: 'Checkout via on-platform M-Pesa STK Push (phone numbers stay private and you get a 6-digit pickup PIN). After pickup, you have 48 hours inside Orders to request a return if anything is wrong.',
             links: [{ label: 'Go to Orders', href: 'orders' }]
         },
         zones: {

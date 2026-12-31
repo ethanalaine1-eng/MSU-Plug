@@ -39,7 +39,7 @@ require_once __DIR__ . '/../includes/header.php';
         <section>
             <h2 style="margin:0 0 0.4rem; font-size:1.12rem;">3. Payments, Pickup &amp; Handover PINs</h2>
             <p class="text-muted" style="margin:0;">
-                Orders are placed via M-Pesa checkout on MSU Plug, which unlocks the seller&rsquo;s full phone number and generates a private 6-digit handover PIN. Buyers and sellers must meet in daylight at public university landmarks and inspect items thoroughly before sharing the handover PIN or tapping <strong>Confirm Pickup Happened</strong>.
+                Orders are placed via M-Pesa checkout on MSU Plug, which keeps both parties&rsquo; phone numbers private and generates a private 6-digit handover PIN. Buyers and sellers must meet in daylight at public university landmarks and inspect items thoroughly before sharing the handover PIN or tapping <strong>Confirm Pickup Happened</strong>.
             </p>
         </section>
 

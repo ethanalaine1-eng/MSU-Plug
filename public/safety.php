@@ -88,7 +88,7 @@ $supportTopics = [
         <div class="card">
             <h3 style="margin-top:0; font-size:1.05rem; color:var(--primary);">2. How M-Pesa &amp; Pickup Work</h3>
             <p class="text-muted" style="margin-bottom:0;">
-                Always test electronics and inspect items at the seller&rsquo;s specified <strong>University Pickup Place</strong>. Checkout via <strong>Pay with M-Pesa</strong> on MSU Plug (which records your order, unlocks the seller&rsquo;s phone number, gives you a 6-digit handover PIN, and covers a <strong>48-hour campus return option</strong>). Never send unrecorded off-platform deposits.
+                Always test electronics and inspect items at the seller&rsquo;s specified <strong>University Pickup Place</strong>. Checkout via <strong>Pay with M-Pesa</strong> on MSU Plug (which records your order, keeps both parties&rsquo; phone numbers completely private, gives you a 6-digit handover PIN, and covers a <strong>48-hour campus return option</strong>). Never send unrecorded off-platform deposits.
             </p>
         </div>
         <div class="card">
@@ -111,7 +111,7 @@ $supportTopics = [
             <details class="faq-item" open>
                 <summary>How do M-Pesa Checkout and University Pickup work?</summary>
                 <p class="text-muted">
-                    Tap <strong>Pay with M-Pesa</strong> on any listing to checkout at the seller&rsquo;s specified university pickup spot. Once paid, you get the seller&rsquo;s phone number and a 6-digit handover PIN for collection.
+                    Tap <strong>Pay with M-Pesa</strong> on any listing to checkout at the seller&rsquo;s specified university pickup spot. All phone numbers remain private, and once paid you get a 6-digit handover PIN for collection.
                 </p>
             </details>
             <details class="faq-item">

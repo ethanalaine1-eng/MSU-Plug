@@ -701,5 +701,17 @@ assert_true(
     'Legal: Privacy Policy and Terms & Conditions pages exist'
 );
 
+$ordersSrc = (string)file_get_contents(__DIR__ . '/../public/orders.php');
+$mpesaPaySrc = (string)file_get_contents(__DIR__ . '/../public/mpesa_pay.php');
+$messagesSrc = (string)file_get_contents(__DIR__ . '/../public/messages.php');
+assert_true(
+    !str_contains($productSrc, 'seller_phone')
+    && !str_contains($ordersSrc, 'seller_phone')
+    && !str_contains($ordersSrc, 'buyer_phone')
+    && !str_contains($mpesaPaySrc, 'seller_phone')
+    && !str_contains($messagesSrc, '$allowContacts = has_paid_order_between'),
+    'Privacy: Buyer/seller phone numbers are completely hidden across Product, Orders, M-Pesa, and Chat pages'
+);
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed > 0 ? 1 : 0);

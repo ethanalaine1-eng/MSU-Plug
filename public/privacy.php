@@ -37,7 +37,7 @@ require_once __DIR__ . '/../includes/header.php';
         <section>
             <h2 style="margin:0 0 0.4rem; font-size:1.12rem;">2. Encryption &amp; Contact Privacy</h2>
             <p class="text-muted" style="margin:0;">
-                Your full name, email address, and phone number are encrypted at rest using <strong>AES-256-GCM</strong>, login lookups use keyed <strong>HMAC-SHA256</strong> hashes, and passwords are hashed with <strong>bcrypt</strong>. Your full phone number stays hidden from buyers until an M-Pesa order is paid on MSU Plug.
+                Your full name, email address, and phone number are encrypted at rest using <strong>AES-256-GCM</strong>, login lookups use keyed <strong>HMAC-SHA256</strong> hashes, and passwords are hashed with <strong>bcrypt</strong>. User phone numbers are kept completely private and are never displayed to other buyers, sellers, or in public listings or order pages.
             </p>
         </section>
 

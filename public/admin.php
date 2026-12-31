@@ -826,7 +826,6 @@ require_once __DIR__ . '/../includes/header.php';
                                 <th>Receipt / Checkout ID</th>
                                 <th>Order &amp; Item</th>
                                 <th>Buyer</th>
-                                <th>Phone</th>
                                 <th>Amount</th>
                                 <th>Mode</th>
                                 <th>Status</th>
@@ -844,7 +843,6 @@ require_once __DIR__ . '/../includes/header.php';
                                         <a href="product?id=<?= (int)$tx['product_id'] ?>"><?= e($tx['product_title']) ?></a>
                                     </td>
                                     <td><?= e_pii($tx['buyer_name']) ?></td>
-                                    <td><?= e(mask_mpesa_phone($tx['phone_number'])) ?></td>
                                     <td><strong><?= format_kes($tx['amount']) ?></strong></td>
                                     <td class="text-muted"><?= e($tx['mode']) ?></td>
                                     <td><span class="badge <?= status_badge_class($tx['status'] === 'paid' ? 'available' : ($tx['status'] === 'pending' ? 'pending' : 'removed')) ?>"><?= e($tx['status']) ?></span></td>

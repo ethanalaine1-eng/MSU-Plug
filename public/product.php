@@ -16,7 +16,7 @@ $productId = (int)($_GET['id'] ?? $_POST['product_id'] ?? 0);
 
 $stmt = $pdo->prepare(
     "SELECT p.*, c.category_name, u.user_id AS seller_user_id, u.full_name AS seller_name,
-            u.phone AS seller_phone, u.campus_location AS seller_zone, u.is_verified AS seller_verified,
+            u.campus_location AS seller_zone, u.is_verified AS seller_verified,
             u.is_away AS seller_away, u.bio AS seller_bio, u.created_at AS seller_joined
      FROM products p
      JOIN categories c ON p.category_id = c.category_id
@@ -413,17 +413,9 @@ require_once __DIR__ . '/../includes/header.php';
                         <span class="verified-badge">&#10003; Verified</span>
                     <?php endif; ?>
                 </div>
-                <?php
-                $sellerPhoneUnlocked = $user && has_paid_order_between($pdo, (int)$user['user_id'], (int)$product['seller_user_id'], $productId);
-                ?>
                 <p class="text-muted" style="font-size:0.86rem; margin:0.4rem 0;">
-                    Zone: <strong><?= e($product['seller_zone']) ?></strong>
-                    <?php if ($sellerPhoneUnlocked): ?>
-                        &bull; Phone: <strong><?= e_pii($product['seller_phone']) ?></strong>
-                    <?php else: ?>
-                        &bull; Phone: <strong><?= e(mask_phone_number(pii_decrypt($product['seller_phone']))) ?></strong>
-                        <small>(unlocks after on-platform M-Pesa payment)</small>
-                    <?php endif; ?>
+                    Zone: <strong><?= e($product['seller_zone']) ?></strong> &bull;
+                    Contact: <strong>Private on MSU Plug</strong>
                 </p>
                 <?php if (!empty($product['seller_bio'])): ?>
                     <p style="font-size:0.86rem; margin:0.4rem 0 0.75rem;"><?= e($product['seller_bio']) ?></p>
@@ -486,7 +478,7 @@ require_once __DIR__ . '/../includes/header.php';
             <button type="button" class="alert-close" data-close-modal>&times;</button>
         </div>
         <p class="text-muted" style="font-size:0.86rem;">
-            Pay <strong><?= format_kes($product['price']) ?></strong> via M-Pesa STK Push for <strong><?= e($product['title']) ?></strong>. Includes a <strong><?= RETURN_WINDOW_HOURS ?>-hour campus return option</strong> from handover and unlocks the seller&rsquo;s phone number &amp; 6-digit pickup PIN.
+            Pay <strong><?= format_kes($product['price']) ?></strong> via M-Pesa STK Push for <strong><?= e($product['title']) ?></strong>. Includes a <strong><?= RETURN_WINDOW_HOURS ?>-hour campus return option</strong> from handover and keeps both parties&rsquo; phone numbers completely private while generating your 6-digit pickup PIN.
         </p>
         <form method="post" action="product?id=<?= (int)$product['product_id'] ?>">
             <?= csrf_field() ?>

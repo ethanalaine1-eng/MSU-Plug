@@ -357,7 +357,7 @@ function sanitize_offplatform_contact(string $message, bool $allowContacts): arr
         return ['text' => $message, 'redacted' => false];
     }
 
-    $placeholder = '[contact hidden until order paid]';
+    $placeholder = '[contact hidden for privacy]';
     $redacted = false;
     $sanitized = normalize_contact_scan_text($message);
 

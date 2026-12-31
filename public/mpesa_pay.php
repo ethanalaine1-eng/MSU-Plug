@@ -17,7 +17,7 @@ $orderId = (int)($_GET['order_id'] ?? $_POST['order_id'] ?? 0);
 
 $stmt = $pdo->prepare(
     'SELECT o.*, p.title AS product_title, p.price AS product_price, p.image_path, p.location AS item_location,
-            s.full_name AS seller_name, s.phone AS seller_phone
+            s.full_name AS seller_name
      FROM orders o
      JOIN products p ON o.product_id = p.product_id
      JOIN users s ON o.seller_id = s.user_id
@@ -156,7 +156,7 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
             <?php if ($latestTx): ?>
                 <p style="margin:0 0 0.75rem; font-size:0.93rem;">
-                    Payment of <strong><?= format_kes($latestTx['amount']) ?></strong> from <strong><?= e(mask_mpesa_phone($latestTx['phone_number'])) ?></strong> was confirmed on <?= e($latestTx['updated_at']) ?>.
+                    Payment of <strong><?= format_kes($latestTx['amount']) ?></strong> was confirmed on <?= e($latestTx['updated_at']) ?> (phone numbers kept private).
                 </p>
             <?php endif; ?>
             <?php if (!empty($order['meetup_code']) && $order['status'] !== 'completed'): ?>
@@ -165,9 +165,6 @@ require_once __DIR__ . '/../includes/header.php';
                     <small>Keep this PIN private until you collect and inspect the item at <strong><?= e($order['meetup_location']) ?></strong>, then share it with the seller or tap <strong>Confirm Pickup Happened</strong> in Orders.</small>
                 </div>
             <?php endif; ?>
-            <p class="text-muted" style="margin:0 0 0.75rem; font-size:0.86rem;">
-                Seller Phone Unlocked: <strong><?= e_pii($order['seller_phone']) ?></strong>
-            </p>
             <a href="orders" class="btn btn-primary">View Order Details</a>
         </div>
 
@@ -179,8 +176,8 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
             <p style="margin:0.65rem 0;">
                 You submitted M-Pesa confirmation code <strong><?= e($latestTx['mpesa_receipt_number']) ?></strong>
-                for <strong><?= format_kes($latestTx['amount']) ?></strong> sent from <strong><?= e(mask_mpesa_phone($latestTx['phone_number'])) ?></strong>
-                to <strong><?= e_pii($order['seller_name']) ?> (<?= e(mask_phone_number(pii_decrypt($order['seller_phone']))) ?>)</strong>.
+                for <strong><?= format_kes($latestTx['amount']) ?></strong>
+                to <strong><?= e_pii($order['seller_name']) ?></strong> (phone numbers kept private).
             </p>
             <p class="text-muted" style="margin:0 0 1rem; font-size:0.86rem;">
                 The seller will verify the M-Pesa SMS on their phone and confirm your order from their Orders page.
@@ -195,7 +192,7 @@ require_once __DIR__ . '/../includes/header.php';
                 <span class="badge badge-warning">Pending</span>
             </div>
             <p class="text-muted" style="margin:0.5rem 0 1rem;">
-                An STK Push prompt for <strong><?= format_kes($latestTx['amount']) ?></strong> has been initiated to <strong><?= e(mask_mpesa_phone($latestTx['phone_number'])) ?></strong>
+                An STK Push prompt for <strong><?= format_kes($latestTx['amount']) ?></strong> has been initiated to your Safaricom M-Pesa phone
                 (Checkout ID: <code><?= e($latestTx['checkout_request_id']) ?></code>).
             </p>
 

@@ -45,7 +45,7 @@ declare(strict_types=1);
         <div>
             <h4>Safe Trading &amp; Support</h4>
             <p class="footer-note">
-                Checkout with M-Pesa on MSU Plug to unlock the seller&rsquo;s phone number and 6-digit pickup PIN, collect at their specified university pickup place, and use our 48-hour campus return option if anything is wrong.
+                Checkout with M-Pesa on MSU Plug to keep phone numbers private, generate your 6-digit pickup PIN, collect at the seller&rsquo;s university pickup place, and use our 48-hour campus return option if anything is wrong.
             </p>
             <p class="footer-note" style="margin-top:10px;">
                 <a href="safety" class="footer-support-link" style="margin-right:12px;">Help &amp; Safety Center</a>

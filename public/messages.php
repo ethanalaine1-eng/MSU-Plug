@@ -62,8 +62,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $activeThread) {
             redirect_to('messages?inquiry=' . $activeInquiryId);
         }
 
-        $allowContacts = has_paid_order_between($pdo, $userId, $receiverId, (int)$activeThread['product_id']);
-        $filtered = sanitize_offplatform_contact($text, $allowContacts);
+        $filtered = sanitize_offplatform_contact($text, false);
         $text = $filtered['text'];
 
         $ins = $pdo->prepare(
@@ -78,7 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $activeThread) {
         }
 
         if ($filtered['redacted']) {
-            set_flash('warning', 'Numbers, spelled-out numbers, and external links are banned until an order is paid on MSU Plug.');
+            set_flash('warning', 'Phone numbers, spelled-out numbers, and external links are kept private and blocked on MSU Plug.');
         }
 
         redirect_to('messages?inquiry=' . $activeInquiryId);
@@ -194,7 +193,6 @@ require_once __DIR__ . '/../includes/header.php';
                     <?php
                     $otherName = ((int)$activeThread['buyer_id'] === $userId) ? pii_decrypt($activeThread['seller_name']) : pii_decrypt($activeThread['buyer_name']);
                     $otherId = ((int)$activeThread['buyer_id'] === $userId) ? (int)$activeThread['seller_id'] : (int)$activeThread['buyer_id'];
-                    $threadHasPaidOrder = has_paid_order_between($pdo, $userId, $otherId, (int)$activeThread['product_id']);
                     $blockState = is_chat_blocked($pdo, $userId, $otherId);
                     ?>
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; padding-bottom:0.75rem; border-bottom:1px solid var(--border);">
@@ -236,11 +234,9 @@ require_once __DIR__ . '/../includes/header.php';
                         </div>
                     </div>
 
-                    <?php if (!$threadHasPaidOrder): ?>
-                        <div class="safety-box mt-1" style="font-size:0.8rem; padding:0.55rem 0.8rem;">
-                            Keep deals on MSU Plug: numbers, spelled-out numbers, and external links are blocked until an order is paid on-platform.
-                        </div>
-                    <?php endif; ?>
+                    <div class="safety-box mt-1" style="font-size:0.8rem; padding:0.55rem 0.8rem;">
+                        Privacy protection: phone numbers, spelled-out numbers, and external links are kept private on MSU Plug.
+                    </div>
 
                     <div class="chat-box" id="chatBox">
                         <?php foreach ($messages as $m): ?>
