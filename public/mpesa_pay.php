@@ -137,7 +137,7 @@ require_once __DIR__ . '/../includes/header.php';
             <div style="flex:1;">
                 <strong style="font-size:1.05rem;"><?= e($order['product_title']) ?></strong>
                 <div class="text-muted" style="font-size:0.86rem;">
-                    Seller: <?= e_pii($order['seller_name']) ?> &bull; Meetup: <?= e($order['meetup_location']) ?>
+                    Seller: <?= e_pii($order['seller_name']) ?> &bull; Pickup Place: <?= e($order['meetup_location']) ?>
                 </div>
                 <div style="font-size:1.25rem; font-weight:700; color:var(--primary); margin-top:0.25rem;">
                     <?= format_kes($order['agreed_price']) ?>
@@ -161,8 +161,8 @@ require_once __DIR__ . '/../includes/header.php';
             <?php endif; ?>
             <?php if (!empty($order['meetup_code']) && $order['status'] !== 'completed'): ?>
                 <div class="safety-box" style="margin-bottom:0.85rem; background:#ffffff; border-color:#86efac; color:#14532d;">
-                    <strong>Meetup Handover PIN: <code style="font-size:1.1rem; letter-spacing:0.12em;"><?= e($order['meetup_code']) ?></code></strong><br>
-                    <small>Keep this PIN private until you inspect the item at <strong><?= e($order['meetup_location']) ?></strong>, then share it with the seller or tap <strong>Confirm Meetup Happened</strong> in Orders.</small>
+                    <strong>Pickup Handover PIN: <code style="font-size:1.1rem; letter-spacing:0.12em;"><?= e($order['meetup_code']) ?></code></strong><br>
+                    <small>Keep this PIN private until you collect and inspect the item at <strong><?= e($order['meetup_location']) ?></strong>, then share it with the seller or tap <strong>Confirm Pickup Happened</strong> in Orders.</small>
                 </div>
             <?php endif; ?>
             <p class="text-muted" style="margin:0 0 0.75rem; font-size:0.86rem;">

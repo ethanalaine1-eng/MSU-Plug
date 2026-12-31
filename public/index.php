@@ -330,7 +330,7 @@ require_once __DIR__ . '/../includes/header.php';
                         <?php if ($totalPages > 1): ?>
                             Page <?= $page ?> of <?= $totalPages ?> &bull;
                         <?php endif; ?>
-                        Meet at public campus spots &amp; inspect before paying.
+                        Pay via M-Pesa, collect at the seller&rsquo;s university pickup spot &bull; 48h return policy.
                     </span>
                 </div>
                 <form action="./#catalog" method="get" class="results-sort-form" style="display:flex; align-items:center; gap:0.55rem; flex-wrap:wrap;">

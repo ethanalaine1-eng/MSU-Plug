@@ -265,15 +265,15 @@ foreach ($allOrders as $oRow) {
     $orders[] = $oRow;
 }
 
-$pageTitle = 'Orders & Meetup Reservations';
+$pageTitle = 'Orders & Returns';
 require_once __DIR__ . '/../includes/header.php';
 ?>
 
 <div class="container">
     <div class="page-head">
         <div>
-            <h1>Orders &amp; Meetup Reservations</h1>
-            <p class="text-muted" style="margin:0.2rem 0 0;">Track campus meetup reservations, M-Pesa payments, and buyer meetup confirmations.</p>
+            <h1>Orders &amp; 48h Returns</h1>
+            <p class="text-muted" style="margin:0.2rem 0 0;">Track M-Pesa payments, seller university pickup places, handover confirmations, and 48-hour returns.</p>
         </div>
         <a href="./#catalog" class="btn btn-outline">Browse Listings</a>
     </div>
@@ -281,7 +281,7 @@ require_once __DIR__ . '/../includes/header.php';
     <?php if ($counts['all'] > 0): ?>
         <div class="order-tabs" role="tablist" aria-label="Filter orders">
             <a href="orders?view=all" class="order-tab <?= $viewFilter === 'all' ? 'active' : '' ?>">All Orders (<?= $counts['all'] ?>)</a>
-            <a href="orders?view=active" class="order-tab <?= $viewFilter === 'active' ? 'active' : '' ?>">Active Meetups (<?= $counts['active'] ?>)</a>
+            <a href="orders?view=active" class="order-tab <?= $viewFilter === 'active' ? 'active' : '' ?>">Active Orders (<?= $counts['active'] ?>)</a>
             <a href="orders?view=buying" class="order-tab <?= $viewFilter === 'buying' ? 'active' : '' ?>">Buying (<?= $counts['buying'] ?>)</a>
             <a href="orders?view=selling" class="order-tab <?= $viewFilter === 'selling' ? 'active' : '' ?>">Selling (<?= $counts['selling'] ?>)</a>
         </div>
@@ -289,8 +289,8 @@ require_once __DIR__ . '/../includes/header.php';
 
     <?php if (empty($orders)): ?>
         <div class="empty-state">
-            <h3>No orders or reservations yet</h3>
-            <p>Reserve an item from any listing page to coordinate pickup at a Maseno campus zone.</p>
+            <h3>No orders yet</h3>
+            <p>Tap <strong>Pay with M-Pesa</strong> on any listing page to order for collection at the seller&rsquo;s university pickup place.</p>
             <a href="./#catalog" class="btn btn-primary mt-1">Explore Marketplace</a>
         </div>
     <?php else: ?>
@@ -350,7 +350,7 @@ require_once __DIR__ . '/../includes/header.php';
                                             <div class="text-muted" style="font-size:0.74rem;"><?= e($ord['mpesa_receipt']) ?></div>
                                         <?php endif; ?>
                                         <?php if ($iAmBuyer && !empty($ord['meetup_code']) && $ord['status'] !== 'completed'): ?>
-                                            <div class="text-muted" style="font-size:0.76rem; margin-top:2px;">Meetup PIN: <strong><code><?= e($ord['meetup_code']) ?></code></strong></div>
+                                            <div class="text-muted" style="font-size:0.76rem; margin-top:2px;">Pickup PIN: <strong><code><?= e($ord['meetup_code']) ?></code></strong></div>
                                         <?php endif; ?>
                                     <?php elseif ($paySt === 'pending'): ?>
                                         <span class="badge badge-warning"><?= $payMethod === 'cash_meetup' ? 'Cash Claim Pending' : 'M-Pesa Pending' ?></span>
@@ -401,7 +401,7 @@ require_once __DIR__ . '/../includes/header.php';
                                                 <?= csrf_field() ?>
                                                 <input type="hidden" name="action" value="confirm_meetup">
                                                 <input type="hidden" name="order_id" value="<?= (int)$ord['order_id'] ?>">
-                                                <button type="submit" class="btn btn-sm btn-primary">Confirm Meetup Happened</button>
+                                                <button type="submit" class="btn btn-sm btn-primary">Confirm Pickup Happened</button>
                                             </form>
                                         <?php endif; ?>
                                         <?php if (in_array($ord['status'], ['pending', 'confirmed'], true)): ?>
@@ -410,7 +410,7 @@ require_once __DIR__ . '/../includes/header.php';
                                                 <input type="hidden" name="action" value="update_status">
                                                 <input type="hidden" name="order_id" value="<?= (int)$ord['order_id'] ?>">
                                                 <?php if ($iAmSeller && $ord['status'] === 'pending'): ?>
-                                                    <button type="submit" name="status" value="confirmed" class="btn btn-sm btn-outline">Confirm Slot</button>
+                                                    <button type="submit" name="status" value="confirmed" class="btn btn-sm btn-outline">Confirm Order</button>
                                                 <?php endif; ?>
                                                 <?php if ($iAmSeller && $paySt === 'paid'): ?>
                                                     <?php if (!empty($ord['meetup_code'])): ?>

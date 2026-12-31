@@ -26,7 +26,7 @@ declare(strict_types=1);
             <ul>
                 <li><a href="./#catalog">Browse Listings</a></li>
                 <li><a href="listing_form">Sell an Item</a></li>
-                <li><a href="messages">Messages &amp; Enquiries</a></li>
+                <li><a href="orders">Orders &amp; 48h Returns</a></li>
                 <li><a href="safety">Campus Safety Guide</a></li>
                 <li><button type="button" class="footer-install-link" data-install-app>Install MSU Plug App</button></li>
             </ul>
@@ -43,7 +43,7 @@ declare(strict_types=1);
         <div>
             <h4>Safe Trading &amp; Support</h4>
             <p class="footer-note">
-                Keep chats on-platform and meet at public campus spots. Pay via M-Pesa on MSU Plug (unlocks seller phone &amp; 6-digit handover PIN), or inspect first and send M-Pesa at the meetup.
+                Checkout with M-Pesa on MSU Plug to unlock the seller&rsquo;s phone number and 6-digit pickup PIN, collect at their specified university pickup place, and use our 48-hour campus return option if anything is wrong.
             </p>
             <p class="footer-note" style="margin-top:10px;">
                 <a href="safety" class="footer-support-link" style="margin-right:12px;">Help &amp; Safety Center</a>
@@ -83,7 +83,7 @@ declare(strict_types=1);
                 <button type="button" class="assistant-chip" data-faq-topic="buy">Buy safely</button>
                 <button type="button" class="assistant-chip" data-faq-topic="sell">Sell &amp; photos</button>
                 <button type="button" class="assistant-chip" data-faq-topic="mpesa">M-Pesa help</button>
-                <button type="button" class="assistant-chip" data-faq-topic="zones">Meetup zones</button>
+                <button type="button" class="assistant-chip" data-faq-topic="zones">Pickup places</button>
                 <button type="button" class="assistant-chip" data-faq-topic="trust">Trust Score</button>
                 <button type="button" class="assistant-chip" data-faq-topic="report">Report issue</button>
             </div>

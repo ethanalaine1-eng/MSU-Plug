@@ -98,8 +98,8 @@ require_once __DIR__ . '/../includes/header.php';
             </p>
         </div>
         <div style="display:flex; gap:0.6rem; flex-wrap:wrap;">
-            <a href="orders" class="btn btn-outline">Orders &amp; M-Pesa</a>
-            <a href="messages" class="btn btn-outline">Enquiries Inbox</a>
+            <a href="orders" class="btn btn-outline">Orders &amp; Returns</a>
+            <a href="messages" class="btn btn-outline">Messages</a>
             <a href="settings" class="btn btn-outline">Settings</a>
             <a href="listing_form" class="btn btn-accent">+ Sell an Item</a>
         </div>
@@ -129,7 +129,7 @@ require_once __DIR__ . '/../includes/header.php';
             <strong><?= $stats['sold'] ?></strong>
         </div>
         <div class="stat-card">
-            <small>Total Enquiries</small>
+            <small>Total Chats</small>
             <strong><?= $stats['inquiries'] ?></strong>
         </div>
     </div>
@@ -152,7 +152,7 @@ require_once __DIR__ . '/../includes/header.php';
                             <th>Category</th>
                             <th>Price</th>
                             <th>Status</th>
-                            <th>Enquiries</th>
+                            <th>Messages</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
@@ -185,7 +185,7 @@ require_once __DIR__ . '/../includes/header.php';
                                     </form>
                                 </td>
                                 <td>
-                                    <a href="messages"><?= (int)$item['inquiry_count'] ?> enquiry(s)</a>
+                                    <a href="messages"><?= (int)$item['inquiry_count'] ?> thread(s)</a>
                                 </td>
                                 <td>
                                     <?php

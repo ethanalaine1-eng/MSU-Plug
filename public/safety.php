@@ -121,9 +121,9 @@ $supportTopics = [
                 </p>
             </details>
             <details class="faq-item">
-                <summary>How do I confirm a meetup and rate the seller?</summary>
+                <summary>How do I confirm pickup and request a 48-hour return or rate the seller?</summary>
                 <p class="text-muted">
-                    Once you receive and inspect your item at the campus meetup spot, tap <strong>Confirm Meetup Happened</strong> on the listing page or inside <strong>Orders</strong>. You can then leave a 1&ndash;5 star review for the seller.
+                    Once you collect and inspect your item at the seller&rsquo;s specified university pickup spot, tap <strong>Confirm Pickup Happened</strong> on the listing page or inside <strong>Orders</strong>. You can leave a 1&ndash;5 star review or request a return within <strong>48 hours</strong> if there is an issue.
                 </p>
             </details>
             <details class="faq-item">

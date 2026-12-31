@@ -4,9 +4,9 @@ Campus marketplace for Maseno University students and local traders around Sirib
 
 ## Main Features
 - User accounts (Buyer, Seller, Admin) with 6-digit email OTP verification (`verify_email.php`), bcrypt password hashing, AES-256-GCM PII encryption, HMAC-SHA256 email/username lookup, CSRF protection, rate limiting, and 30-day Remember Me sessions.
-- Product listings with up to 4 photos, category/zone/price/condition filtering, and seller storefronts with Trust Scores and verified buyer reviews.
-- On-platform enquiries and chat with pre-payment contact masking.
-- Campus meetup orders with M-Pesa STK Push, Direct M-Pesa confirmation codes, in-person cash logging, and 6-digit Meetup handover PINs.
+- Product listings with up to 4 photos, seller-specified Maseno University pickup places, category/zone/price/condition filtering, and seller storefronts with Trust Scores and verified buyer reviews.
+- M-Pesa checkout (STK Push & Direct M-Pesa confirmation codes), 6-digit handover PINs, automatic stock decrement, and a 48-hour campus return workflow.
+- Account Settings with 6-digit OTP email change, Seller Away Mode, device logout, blocked users manager, and live notification alerts.
 - Installable PWA (`manifest.json`, `sw.js`), live notification center, and admin moderation tools.
 
 ## Local Setup (SQLite)

@@ -103,7 +103,7 @@ require_once __DIR__ . '/../includes/header.php';
 <div class="container auth-wrap">
     <div class="card">
         <h1 style="margin-top:0; font-size:1.5rem;">Sign In to <?= e(APP_NAME) ?></h1>
-        <p class="text-muted" style="margin-top:0;">Access your enquiries, messages, and campus listings.</p>
+        <p class="text-muted" style="margin-top:0;">Access your M-Pesa orders, 48-hour returns, messages, and campus listings.</p>
 
         <?php if ($error !== ''): ?>
             <div class="alert alert-error mb-2"><?= e($error) ?></div>

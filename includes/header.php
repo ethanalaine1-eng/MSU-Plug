@@ -143,8 +143,8 @@ $pageTitle = isset($pageTitle) && $pageTitle !== ''
                         <a href="watchlist">Saved Items</a>
                         <a href="dashboard">My Listings</a>
                         <a href="listing_form">Post an Item</a>
-                        <a href="messages">Messages &amp; Enquiries</a>
-                        <a href="orders">Orders &amp; Reservations</a>
+                        <a href="messages">Messages</a>
+                        <a href="orders">Orders &amp; Returns</a>
                         <?php if ($currentUser['role'] === 'admin'): ?>
                             <a href="admin">Admin Moderation</a>
                         <?php endif; ?>

@@ -281,7 +281,7 @@ require_once __DIR__ . '/../includes/header.php';
             <?php endif; ?>
         </div>
         <p class="text-muted" style="margin-top:0; font-size:0.88rem;">
-            Going home for holidays or sitting exams? Turn on Away Mode to hide your active listings from Browse and pause new enquiries/orders without deleting anything.
+            Going home for holidays or sitting exams? Turn on Away Mode to hide your active listings from Browse and pause new orders without deleting anything.
         </p>
 
         <form method="post" action="settings">
@@ -315,7 +315,7 @@ require_once __DIR__ . '/../includes/header.php';
     <div class="card" id="blocked-users">
         <h2 style="margin-top:0; font-size:1.15rem;">Blocked Users</h2>
         <p class="text-muted" style="margin-top:0; font-size:0.88rem;">
-            People you block in Messages cannot send you enquiries or replies until you unblock them here.
+            People you block cannot message you until you unblock them here.
         </p>
 
         <?php if (empty($blockedUsers)): ?>

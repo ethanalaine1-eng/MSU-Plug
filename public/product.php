@@ -116,7 +116,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect_to('mpesa_pay?order_id=' . $newOrderId);
         }
 
-        set_flash('success', 'Meetup reservation placed! Track it on your Orders page.');
+        set_flash('success', 'M-Pesa order started! Complete payment to unlock pickup PIN.');
         redirect_to('orders');
     }
 
@@ -158,12 +158,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $ordRow = $chk->fetch();
         if ($ordRow) {
             if (($ordRow['payment_status'] ?? 'unpaid') !== 'paid') {
-                set_flash('warning', 'Complete M-Pesa payment (or log in-person cash in Orders) before confirming the meetup.');
+                set_flash('warning', 'Complete M-Pesa payment before confirming pickup.');
                 redirect_to('mpesa_pay?order_id=' . $ordId);
             }
             $stockRes = complete_order_and_update_stock($pdo, $ordId);
             $stockNote = $stockRes['marked_sold'] ? ' Listing automatically marked Sold.' : '';
-            set_flash('success', 'Meetup confirmed!' . $stockNote . ' You can now rate the seller from your Orders page.');
+            set_flash('success', 'Pickup confirmed!' . $stockNote . ' You have 48 hours to request a return if needed, or rate the seller in Orders.');
         }
         redirect_to('product?id=' . $productId);
     }
@@ -329,7 +329,7 @@ require_once __DIR__ . '/../includes/header.php';
                     <div class="alert alert-info">This item has already been marked as <strong>Sold</strong>.</div>
                 <?php elseif ((int)($product['seller_away'] ?? 0) === 1): ?>
                     <div class="alert alert-warning">
-                        <span><strong>Seller Away:</strong> This seller has temporarily paused new enquiries and orders. Check back soon.</span>
+                        <span><strong>Seller Away:</strong> This seller has temporarily paused new orders. Check back soon.</span>
                     </div>
                 <?php elseif ($user): ?>
                     <?php if ($buyerActiveOrder): ?>
@@ -337,10 +337,10 @@ require_once __DIR__ . '/../includes/header.php';
                         <div class="safety-box mb-2" style="background:var(--primary-light); border-color:#b7d7c7; color:var(--text);">
                             <strong>Active Order #<?= (int)$buyerActiveOrder['order_id'] ?></strong>
                             <div class="text-muted" style="font-size:0.83rem; margin:0.2rem 0 0.6rem;">
-                                Meetup: <strong><?= e($buyerActiveOrder['meetup_location']) ?></strong> &bull;
+                                Pickup: <strong><?= e($buyerActiveOrder['meetup_location']) ?></strong> &bull;
                                 Payment: <strong><?= e(ucfirst($buyerActiveOrder['payment_status'] ?? 'unpaid')) ?></strong>
                                 <?php if ($activeOrdPaid && !empty($buyerActiveOrder['meetup_code'])): ?>
-                                    &bull; Meetup PIN: <strong><code><?= e($buyerActiveOrder['meetup_code']) ?></code></strong>
+                                    &bull; Pickup PIN: <strong><code><?= e($buyerActiveOrder['meetup_code']) ?></code></strong>
                                 <?php endif; ?>
                             </div>
                             <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
@@ -349,7 +349,7 @@ require_once __DIR__ . '/../includes/header.php';
                                         <?= csrf_field() ?>
                                         <input type="hidden" name="action" value="confirm_meetup">
                                         <input type="hidden" name="order_id" value="<?= (int)$buyerActiveOrder['order_id'] ?>">
-                                        <button type="submit" class="btn btn-sm btn-primary">&#10003; Confirm meetup happened</button>
+                                        <button type="submit" class="btn btn-sm btn-primary">&#10003; Confirm pickup happened</button>
                                     </form>
                                 <?php else: ?>
                                     <a href="mpesa_pay?order_id=<?= (int)$buyerActiveOrder['order_id'] ?>" class="btn btn-sm btn-accent">Pay with M-Pesa</a>
@@ -414,7 +414,7 @@ require_once __DIR__ . '/../includes/header.php';
 
             <!-- Safety Tips -->
             <div class="safety-box">
-                <strong>Campus Safety Reminder:</strong> Meet in daylight at public spots (Maseno Main Gate, Student Center, or Lecture Hall area). Inspect the item thoroughly before paying. Avoid sending advance payments to unverified accounts.
+                <strong>Campus Safety &amp; 48h Returns:</strong> Collect paid orders during daylight at the seller&rsquo;s specified Maseno University pickup spot. Check the item at handover&mdash;if anything is wrong, submit a return request in <strong>Orders</strong> within 48 hours.
             </div>
         </aside>
     </div>

@@ -123,7 +123,7 @@ require_once __DIR__ . '/../includes/header.php';
     <section class="card mt-2">
         <h2 style="margin-top:0; font-size:1.2rem;">Buyer Reviews (<?= $reviewCount ?>)</h2>
         <?php if (empty($reviews)): ?>
-            <p class="text-muted" style="margin-bottom:0;">No buyer reviews yet. Reviews appear after completed meetup orders.</p>
+            <p class="text-muted" style="margin-bottom:0;">No buyer reviews yet. Reviews appear after completed M-Pesa orders.</p>
         <?php else: ?>
             <div style="display:flex; flex-direction:column; gap:0.85rem;">
                 <?php foreach ($reviews as $rev): ?>

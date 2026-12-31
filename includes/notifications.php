@@ -113,10 +113,10 @@ function get_user_notifications(PDO $pdo, int $userId, string $role = 'buyer'): 
             $items[] = [
                 'id'    => "ord-seller-{$orderId}-{$payStatus}",
                 'type'  => 'order',
-                'title' => $payStatus === 'paid' ? "M-Pesa Paid (#{$ordCode})" : "Active Meetup (#{$ordCode})",
+                'title' => $payStatus === 'paid' ? "M-Pesa Paid (#{$ordCode})" : "Active Order (#{$ordCode})",
                 'body'  => $payStatus === 'paid'
-                    ? "Payment received for \"{$title}\". Ready for meetup handoff."
-                    : "Meetup confirmed with {$buyerFirst} for \"{$title}\".",
+                    ? "Payment received for \"{$title}\". Ready for campus pickup handoff."
+                    : "Order confirmed with {$buyerFirst} for \"{$title}\".",
                 'url'   => 'orders?view=selling',
                 'time'  => $timeLabel,
             ];
@@ -126,7 +126,7 @@ function get_user_notifications(PDO $pdo, int $userId, string $role = 'buyer'): 
                 'id'    => "ord-confirmed-{$orderId}-{$payStatus}",
                 'type'  => 'order',
                 'title' => "Order Confirmed (#{$ordCode})",
-                'body'  => ($payStatus === 'paid' ? 'Paid & confirmed' : 'Seller confirmed') . " for \"{$title}\". Confirm meetup after pickup.",
+                'body'  => ($payStatus === 'paid' ? 'Paid & confirmed' : 'Seller confirmed') . " for \"{$title}\". Confirm pickup after handover.",
                 'url'   => 'orders?view=buying',
                 'time'  => $timeLabel,
             ];
@@ -148,7 +148,7 @@ function get_user_notifications(PDO $pdo, int $userId, string $role = 'buyer'): 
                 'id'    => "ord-review-{$orderId}",
                 'type'  => 'review',
                 'title' => "Rate {$sellerFirst} (#{$ordCode})",
-                'body'  => "Completed meetup for \"{$title}\". Tap to leave a review.",
+                'body'  => "Completed pickup for \"{$title}\". Tap to leave a review.",
                 'url'   => 'orders?view=all',
                 'time'  => $timeLabel,
             ];
