@@ -167,7 +167,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $imgIns->execute([$productId, $imgPath, $idx]);
             }
 
-            set_flash('success', 'Listing updated successfully.');
+            // Keep unpaid active orders synced with listing price edits while never altering paid/pending-payment orders
+            $syncOrdersStmt = $pdo->prepare(
+                "UPDATE orders
+                 SET agreed_price = ?
+                 WHERE product_id = ?
+                   AND status IN ('pending', 'confirmed')
+                   AND payment_status = 'unpaid'"
+            );
+            $syncOrdersStmt->execute([(float)$form['price'], $productId]);
+            $syncedOrders = $syncOrdersStmt->rowCount();
+
+            $msg = 'Listing updated successfully.';
+            if ($syncedOrders > 0) {
+                $msg .= " Updated price on {$syncedOrders} unpaid order" . ($syncedOrders === 1 ? '' : 's') . '.';
+            }
+            set_flash('success', $msg);
             redirect_to('product?id=' . $productId);
         } else {
             $ins = $pdo->prepare(

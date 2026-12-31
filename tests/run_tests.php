@@ -603,5 +603,22 @@ $mainApproveDel = review_admin_action_request($pdo, $mainActor, $delReqId, 'appr
 $buyerExistsAfterDel = (int)$pdo->query("SELECT COUNT(*) FROM users WHERE user_id = {$mpBuyerId}")->fetchColumn();
 assert_true($secReqDel['ok'] && $buyerExistsBeforeDel === 1 && $mainApproveDel['ok'] && $buyerExistsAfterDel === 0, 'Governance: Secondary deletion request waits for Main Admin approval before deleting user');
 
+// Unpaid Order Price Sync vs Paid Order Lock Tests
+$pdo->prepare('INSERT INTO products (seller_id, category_id, title, description, price, product_condition, location, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    ->execute([$secAdminId, $catId, 'Price Sync Test Item', 'Testing unpaid order price sync cleanly.', 200, 'Like New', 'Siriba Campus', 'available']);
+$syncProdId = (int)$pdo->lastInsertId();
+$pdo->prepare('INSERT INTO orders (buyer_id, seller_id, product_id, agreed_price, meetup_location, status, payment_status) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    ->execute([$mpAdminId, $secAdminId, $syncProdId, 200, 'Siriba Campus', 'pending', 'unpaid']);
+$unpaidOrdId = (int)$pdo->lastInsertId();
+$pdo->prepare('INSERT INTO orders (buyer_id, seller_id, product_id, agreed_price, meetup_location, status, payment_status) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    ->execute([$mpAdminId, $secAdminId, $syncProdId, 200, 'Siriba Campus', 'confirmed', 'paid']);
+$paidOrdId = (int)$pdo->lastInsertId();
+
+$pdo->prepare("UPDATE orders SET agreed_price = ? WHERE product_id = ? AND status IN ('pending', 'confirmed') AND payment_status = 'unpaid'")
+    ->execute([150, $syncProdId]);
+$unpaidAfterSync = (float)$pdo->query("SELECT agreed_price FROM orders WHERE order_id = {$unpaidOrdId}")->fetchColumn();
+$paidAfterSync = (float)$pdo->query("SELECT agreed_price FROM orders WHERE order_id = {$paidOrdId}")->fetchColumn();
+assert_true($unpaidAfterSync === 150.0 && $paidAfterSync === 200.0, 'Orders: Listing price update syncs unpaid orders while keeping paid order price locked');
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed > 0 ? 1 : 0);

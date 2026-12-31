@@ -16,7 +16,7 @@ $userId = (int)$user['user_id'];
 $orderId = (int)($_GET['order_id'] ?? $_POST['order_id'] ?? 0);
 
 $stmt = $pdo->prepare(
-    'SELECT o.*, p.title AS product_title, p.image_path, p.location AS item_location,
+    'SELECT o.*, p.title AS product_title, p.price AS product_price, p.image_path, p.location AS item_location,
             s.full_name AS seller_name, s.phone AS seller_phone
      FROM orders o
      JOIN products p ON o.product_id = p.product_id
@@ -30,6 +30,19 @@ if (!$order || ((int)$order['buyer_id'] !== $userId && $user['role'] !== 'admin'
     http_response_code(404);
     set_flash('error', 'Order not found or access denied.');
     redirect_to('orders');
+}
+
+// Auto-apply listing price drops to existing unpaid active orders
+if (
+    in_array($order['status'], ['pending', 'confirmed'], true)
+    && ($order['payment_status'] ?? 'unpaid') === 'unpaid'
+    && (float)($order['product_price'] ?? 0) > 0
+    && (float)$order['product_price'] < (float)$order['agreed_price']
+) {
+    $newPrice = (float)$order['product_price'];
+    $pdo->prepare("UPDATE orders SET agreed_price = ? WHERE order_id = ? AND payment_status = 'unpaid'")
+        ->execute([$newPrice, $orderId]);
+    $order['agreed_price'] = $newPrice;
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

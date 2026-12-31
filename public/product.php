@@ -350,10 +350,6 @@ require_once __DIR__ . '/../includes/header.php';
                         <small>Pickup Zone</small>
                         <strong><?= e($product['location']) ?></strong>
                     </div>
-                    <div class="spec-item">
-                        <small>Listing</small>
-                        <strong>#<?= (int)$product['product_id'] ?></strong>
-                    </div>
                     <?php $stockQty = max(1, (int)($product['stock_qty'] ?? 1)); ?>
                     <div class="spec-item">
                         <small>Availability</small>
